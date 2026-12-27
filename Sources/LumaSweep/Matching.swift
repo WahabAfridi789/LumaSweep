@@ -1,0 +1,234 @@
+import Foundation
+import Darwin
+import CryptoKit
+import ImageIO
+import CoreGraphics
+
+enum CheckedRead {
+    static func withFile<T>(_ path: String, _ expected: Fingerprint, _ action: (FileHandle) throws -> T) throws -> T {
+        guard expected.regular, expected.uid == getuid(), expected.links == 1, !expected.restricted else {
+            throw SweepError("File is not eligible for local comparison.")
+        }
+        let fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW_ANY)
+        guard fd >= 0 else { throw SafeFS.failure() }
+        defer { close(fd) }
+        guard try SafeFS.info(fd) == expected else { throw SweepError("File changed before comparison.") }
+        let result = try action(FileHandle(fileDescriptor: fd, closeOnDealloc: false))
+        guard try SafeFS.info(fd) == expected else { throw SweepError("File changed during comparison.") }
+        return result
+    }
+
+    // A short prefix can rule out a match, never establish one. Full digests
+    // and byte-for-byte verification are still required for every exact group.
+    static func digest(_ entry: Entry, prefixOnly: Bool = false,
+                       cancelled: () -> Bool = { Task.isCancelled }) throws -> Data {
+        try withFile(entry.path, entry.stamp) { handle in
+            let length = prefixOnly ? min(entry.size,16_384) : entry.size
+            var h = SHA256()
+            var count: Int64 = 0
+            while count < length {
+                if cancelled() { throw CancellationError() }
+                let next = Int(min(512*1024,length - count))
+                try autoreleasepool {
+                    guard let chunk = try handle.read(upToCount: next), !chunk.isEmpty else {
+                        throw SweepError("Incomplete read during duplicate scan.")
+                    }
+                    h.update(data: chunk)
+                    count += Int64(chunk.count)
+                }
+            }
+            return Data(h.finalize())
+        }
+    }
+    static func same(_ entry: Entry, path: String, stamp: Fingerprint,
+                     cancelled: () -> Bool = { Task.isCancelled }) throws -> Bool {
+        guard entry.size == stamp.size, entry.stamp.inode != stamp.inode else { return false }
+        return try withFile(entry.path,entry.stamp) { a in
+            try withFile(path,stamp) { b in
+                var count: Int64 = 0
+                while count < stamp.size {
+                    if cancelled() { throw CancellationError() }
+                    let next = Int(min(512*1024,stamp.size - count))
+                    let equal = try autoreleasepool { () throws -> Bool in
+                        guard let data = try a.read(upToCount:next), !data.isEmpty,
+                              try b.read(upToCount:data.count) == data else { return false }
+                        count += Int64(data.count)
+                        return true
+                    }
+                    if !equal { return false }
+                }
+                return count == stamp.size
+            }
+        }
+    }
+
+    static func data(_ path: String, _ stamp: Fingerprint, limit: Int64) throws -> Data {
+        guard stamp.size > 0 && stamp.size <= limit else { throw SweepError("File outside comparison size limits.") }
+        return try withFile(path,stamp) { h in
+            guard let bytes = try h.read(upToCount: Int(stamp.size)), bytes.count == Int(stamp.size) else {
+                throw SweepError("Unable to read the full local file.")
+            }
+            return bytes
+        }
+    }
+    static func isPicture(_ path: String) -> Bool {
+        ["jpg","jpeg","heif","heic","tiff","tif","webp","png","bmp","gif","avif"].contains((path as NSString).pathExtension.lowercased())
+    }
+    static func preview(_ file: Entry, pixels: Int) throws -> CGImage {
+        let contents = try data(file.path,file.stamp,limit:64_000_000)
+        let options: [CFString:Any] = [kCGImageSourceCreateThumbnailFromImageAlways:true,
+            kCGImageSourceThumbnailMaxPixelSize:pixels, kCGImageSourceCreateThumbnailWithTransform:true,
+            kCGImageSourceShouldCacheImmediately:true]
+        guard let src = CGImageSourceCreateWithData(contents as CFData, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(src,0,options as CFDictionary)
+        else { throw SweepError("ImageIO could not read this image.") }
+        return image
+    }
+}
+
+struct ImageSignature {
+    let ratio: Double
+    let pixels: [UInt8]
+    let mean: Int
+    let edges: UInt64
+
+    init(_ file: Entry) throws {
+        let image = try CheckedRead.preview(file,pixels:80)
+        ratio = Double(image.width)/Double(image.height)
+        var raw = [UInt8](repeating:0,count:16*16*4)
+        let ok = raw.withUnsafeMutableBytes { storage -> Bool in
+            guard let ctx = CGContext(data:storage.baseAddress,width:16,height:16,bitsPerComponent:8,
+                    bytesPerRow:64,space:CGColorSpaceCreateDeviceRGB(),
+                    bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            ctx.interpolationQuality = .high
+            ctx.draw(image,in:CGRect(x:0,y:0,width:16,height:16))
+            return true
+        }
+        guard ok else { throw SweepError("Could not render thumbnail.") }
+        pixels = raw
+        var values = [Int]()
+        for i in stride(from:0,to:raw.count,by:4) {
+            values.append((Int(raw[i])*3 + Int(raw[i+1])*6 + Int(raw[i+2]))/10)
+        }
+        mean = values.reduce(0,+)/256
+        var code: UInt64 = 0
+        for y in 0..<8 {
+            for x in 0..<8 {
+                let i = y*32 + x*2
+                if values[i] > values[i+1] + 3 { code |= UInt64(1) << (y*8+x) }
+            }
+        }
+        edges = code
+    }
+    func resembles(_ other: ImageSignature) -> Bool {
+        guard abs(ratio - other.ratio) <= max(ratio,other.ratio)*0.13,
+              abs(mean-other.mean) < 24, (edges ^ other.edges).nonzeroBitCount <= 13 else { return false }
+        var error = 0
+        for i in pixels.indices {
+            error += abs(Int(pixels[i])-Int(other.pixels[i]))
+            if error > 14*pixels.count { return false }
+        }
+        return true
+    }
+}
+
+struct Matching {
+    let cancelled: () -> Bool
+    let progress: (String) -> Void
+
+    // A group always retains its first file. Exact copies have precedence over visual matches.
+    func evaluate(_ candidates: [Entry], report: inout Report) throws -> [Entry] {
+        var records: [String:Entry] = [:]
+        var groups: [Cluster] = []
+        let bySize = Dictionary(grouping:candidates,by:\.size)
+        var processed = 0
+        var last = Date.distantPast
+        func update(_ message: @autoclosure () -> String) {
+            let now = Date()
+            guard now.timeIntervalSince(last) >= 0.15 else { return }
+            last = now
+            progress(message())
+        }
+        for bucket in bySize.values where bucket.count > 1 {
+            var comparable: [Entry]
+            if bucket[0].size >= 1_000_000 {
+                var prefixes = [Data:[Entry]]()
+                for file in bucket {
+                    if cancelled() { throw CancellationError() }
+                    processed += 1
+                    update("Checking duplicates · \(processed.formatted())")
+                    do {
+                        let key = try CheckedRead.digest(file,prefixOnly:true,cancelled:cancelled)
+                        prefixes[key,default:[]].append(file)
+                    } catch is CancellationError { throw CancellationError() }
+                    catch { report.warn(file.path,error.localizedDescription) }
+                }
+                comparable = prefixes.values.filter { $0.count > 1 }.flatMap { $0 }
+            } else { comparable = bucket }
+            var byContent = [Data:[Entry]]()
+            for file in comparable {
+                if cancelled() { throw CancellationError() }
+                if file.size < 1_000_000 { processed += 1 }
+                update("Checking duplicates · \(processed.formatted())")
+                do { byContent[try CheckedRead.digest(file,cancelled:cancelled),default:[]].append(file) }
+                catch is CancellationError { throw CancellationError() }
+                catch { report.warn(file.path,error.localizedDescription) }
+            }
+            for equal in byContent.values where equal.count > 1 {
+                let ordered = equal.sorted { $0.stamp.modified == $1.stamp.modified ? $0.path < $1.path : $0.stamp.modified < $1.stamp.modified }
+                let first = ordered[0]
+                var verified = [first]
+                for file in ordered.dropFirst() {
+                    do {
+                        update("Verifying duplicates · \(processed.formatted())")
+                        if try CheckedRead.same(file,path:first.path,stamp:first.stamp,cancelled:cancelled) { verified.append(file) }
+                    } catch is CancellationError { throw CancellationError() }
+                    catch { report.warn(file.path,error.localizedDescription) }
+                }
+                guard verified.count > 1 else { continue }
+                groups.append(Cluster(kind:.duplicate,paths:verified.map(\.path)))
+                for var item in verified {
+                    item.match = MatchLink(anchor:first.path, stamp:first.stamp, keep:item.id == first.id, exact:true)
+                    records[item.id] = item
+                }
+            }
+        }
+        var images = candidates.filter {
+            CheckedRead.isPicture($0.path) && records[$0.path]?.match?.keep != false
+        }
+        images.sort { a,b in
+            let lockedA = records[a.path] != nil, lockedB = records[b.path] != nil
+            if lockedA != lockedB { return lockedA }
+            return a.size == b.size ? a.path < b.path : a.size > b.size
+        }
+        if images.count > 6000 { report.warn("Similar Images","Comparison is limited to 6,000 images. Choose a smaller folder for a complete comparison.") }
+        var leaders: [(Entry,ImageSignature)] = []
+        var families = [String:[Entry]]()
+        for (index,file) in images.prefix(6000).enumerated() {
+            if cancelled() { throw CancellationError() }
+            update("Comparing images · \(index+1) of \(min(6000,images.count))")
+            do {
+                let code = try autoreleasepool { try ImageSignature(file) }
+                if let first = leaders.first(where:{code.resembles($0.1)})?.0 {
+                    families[first.id,default:[first]].append(file)
+                } else { leaders.append((file,code)) }
+            } catch { report.warn(file.path,error.localizedDescription) }
+        }
+        for family in families.values {
+            let first = family[0]
+            groups.append(Cluster(kind:.similar,paths:family.map(\.path)))
+            for var file in family where records[file.id] == nil {
+                file.match = MatchLink(anchor:first.path,stamp:first.stamp,keep:file.id == first.id,exact:false)
+                records[file.id] = file
+            }
+        }
+        report.clusters = groups
+        return records.values.map { item in
+            let link = item.match!
+            let reason = (link.keep ? "Kept as the reference. " : "") +
+                (link.exact ? "Byte-for-byte match. File names and metadata can differ." : "Similar image structure and color. Review both originals.")
+            return Entry(path:item.path,kind:link.exact ? .duplicate : .similar,reason:reason,stamp:item.stamp,
+                         parent:item.parent,match:link,primary:item.primary)
+        }
+    }
+}

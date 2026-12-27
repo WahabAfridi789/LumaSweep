@@ -1,0 +1,480 @@
+import SwiftUI
+import ServiceManagement
+
+enum Page: String, Identifiable, CaseIterable {
+    case home = "Smart Care", cleanup = "Cleanup", apps = "Applications", space = "Space Lens"
+    case files = "My Clutter", login = "Performance"
+    case excluded = "My Tools", activity = "My Activity"
+    var id: Self { self }
+    var symbol: String {
+        switch self {
+        case .home: return "desktopcomputer"
+        case .space: return "internaldrive.fill"
+        case .cleanup: return "opticaldisc.fill"
+        case .apps: return "square.stack.3d.up.fill"
+        case .files: return "folder.fill"
+        case .login: return "bolt.fill"
+        case .excluded: return "square.3.layers.3d"
+        case .activity: return "clock.arrow.circlepath"
+        }
+    }
+    var tint: Color {
+        switch self {
+        case .home: return Color(hex: 0xff9fdb)
+        case .space: return Color(hex: 0xab91ff)
+        case .cleanup: return Color(hex: 0x72f6cd)
+        case .apps: return Color(hex: 0x8dc5ff)
+        case .files: return Color(hex: 0x6eeaff)
+        case .login: return Color(hex: 0xffb887)
+        default: return Color(hex: 0xdac2ff)
+        }
+    }
+    var kinds: [Kind] {
+        switch self {
+        case .cleanup: return [.cache,.temp,.logs,.machineCache,.machineLog,.generated,.builds,.modules,.backups,.archives,.languages]
+        case .apps: return [.leftover,.broken,.support]
+        case .files: return [.large, .old, .both, .installer,.duplicate,.similar]
+        case .login: return [.agent,.damagedAgent]
+        default: return []
+        }
+    }
+    var title: String {
+        switch self {
+        case .cleanup: return "Junk Cleanup"
+        case .apps: return "App Leftovers"
+        case .login: return "Login Items"
+        default: return rawValue
+        }
+    }
+    var hue: Color {
+        switch self {
+        case .cleanup: return Color(hex:0x4caa50)
+        case .login: return Color(hex:0xef7931)
+        case .apps: return Color(hex:0x4188f3)
+        case .files: return Color(hex:0x36bdb0)
+        case .space: return Color(hex:0x8852ed)
+        default: return Color(hex:0xc643ea)
+        }
+    }
+    var hint: String {
+        switch self {
+        case .cleanup: return "Review caches, logs and old build files. Locked entries are informational."
+        case .apps: return "Review suspected app leftovers and unreadable preferences. All settings and support data stay protected."
+        case .files: return "Choose a local folder. Personal files require individual selection and an extra confirmation."
+        case .login: return "Login items and startup helpers. Use System Settings to manage third-party apps."
+        default: return ""
+        }
+    }
+}
+
+enum Panel: Int, Identifiable {
+    case confirm, errors, help, receipt, settings
+    var id: Self { self }
+}
+
+enum Order: String, CaseIterable { case size = "Largest", age = "Oldest", name = "Name" }
+
+struct LoginHooks {
+    var status: () -> SMAppService.Status = { SMAppService.mainApp.status }
+    var change: (Bool) throws -> Void = { enabled in
+        if enabled { try SMAppService.mainApp.register() }
+        else { try SMAppService.mainApp.unregister() }
+    }
+}
+
+// Publish checkbox mutations only to views that actually display selections.
+// A session exclusion also changes the result set and invalidates its query.
+@MainActor
+final class Picks: ObservableObject {
+    @Published fileprivate(set) var value = Selection()
+}
+
+@MainActor
+final class Store: ObservableObject {
+    @Published var page: Page = .home {
+        didSet {
+            if !search.isEmpty { search = "" }
+            if filter != nil { filter = nil }
+            if group != nil { group = nil }
+            if pageIndex != 0 { pageIndex = 0 }
+        }
+    }
+    @Published var panel: Panel? {
+        didSet { if oldValue == .confirm && panel != .confirm { pending = Plan(items:[]) } }
+    }
+    @Published var sound = UserDefaults.standard.object(forKey:"effects") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(sound,forKey:"effects") }
+    }
+    @Published var animations = UserDefaults.standard.object(forKey:"motion") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(animations,forKey:"motion") }
+    }
+    @Published var startOver = false
+    var compact: Bool {
+        if busy { return false }
+        if page == .space { return lensCatalog != nil }
+        if [.excluded,.login,.activity].contains(page) { return true }
+        return report != nil && page != .home && (page != .files || folderIsCurrent)
+    }
+    func cue(_ name: String) {
+        guard sound, layout.systemRoot == "" else { return }
+        if let cue = NSSound(named:name) { cue.volume = 0.26; cue.play() }
+    }
+    func reset() {
+        selection.clear()
+        report = nil
+        lastScan = nil
+        pending = Plan(items:[])
+        pageIndex = 0
+        filter = nil
+        group = nil
+        search = ""
+    }
+    @Published var error: String?
+    @Published var disk: Disk?
+    @Published var diskIssue: String?
+    @Published var criteria = Criteria()
+    let picks = Picks()
+    var selection: Selection {
+        get { picks.value }
+        set {
+            if newValue.exclusionVersion != picks.value.exclusionVersion {
+                objectWillChange.send()
+                stats = catalog?.statistics(excluding:newValue.exclusions) ?? Statistics()
+            }
+            picks.value = newValue
+        }
+    }
+    @Published private(set) var catalog: Catalog?
+    private(set) var stats = Statistics()
+    // A folder map never supplies entries to the cleanup plan. Preserve the
+    // previous review (including exclusions and selections) while browsing it.
+    @Published private(set) var mapRoot: String?
+    @Published private(set) var folderCatalog: Catalog?
+    let lensHover = LensHover()
+    func showFolderMap(_ folder: String, catalog: Catalog) {
+        mapRoot = folder
+        replaceFolderCatalog(catalog)
+    }
+    var lensCatalog: Catalog? { mapRoot == nil ? catalog : folderCatalog }
+    var mappingFolder: Bool { page == .space && mapRoot != nil }
+    var issueCatalog: Catalog? { mappingFolder ? folderCatalog : catalog }
+    var issueReport: Report? { issueCatalog?.report }
+    func closeFolderMap() {
+        guard !busy, mapRoot != nil else { return }
+        mapRoot = nil
+        replaceFolderCatalog(nil)
+    }
+    private func replaceFolderCatalog(_ next: Catalog?) {
+        let old = folderCatalog
+        folderCatalog = next
+        if let old { DispatchQueue.global(qos:.utility).async { withExtendedLifetime(old) {} } }
+    }
+    var report: Report? {
+        get { catalog?.report }
+        set { install(newValue.map { Catalog($0,layout:layout) }) }
+    }
+    private func install(_ next: Catalog?) {
+        closeFolderMap()
+        let old = catalog
+        selection.clear()
+        pending = Plan(items:[])
+        stats = next?.statistics(excluding:selection.exclusions) ?? Statistics()
+        catalog = next
+        // Release large retained buffers away from the event loop.
+        if let old { DispatchQueue.global(qos:.utility).async { withExtendedLifetime(old) {} } }
+    }
+    let feed = ProgressFeed()
+    @Published private(set) var scanning = false
+    @Published private(set) var moving = false
+    var progress: ProgressUpdate? { scanning ? feed.update : nil }
+    var moveCount: Int? { moving ? feed.moved : nil }
+    private(set) var movingTotal = 0
+    @Published var stopping = false
+    @Published var outcome: Outcome?
+    @Published var search = "" { didSet { pageIndex = 0 } }
+    @Published var group: String? { didSet { pageIndex = 0 } }
+    @Published var filter: Kind? { didSet { pageIndex = 0 } }
+    @Published var order = Order.size { didSet { pageIndex = 0 } }
+    @Published var pageIndex = 0
+    @Published var approval: Bool?
+    @Published var login: SMAppService.Status = .notFound
+    @Published var pending = Plan(items: [])
+    @Published var lastScan: Criteria?
+    @Published var history: [String] = []
+
+    let layout: HomeLayout
+    private var operation: Task<Void, Never>?
+    private var token = UUID()
+    var busy: Bool { scanning || moving || checkingFolder }
+    @Published private(set) var checkingFolder = false
+    var plan: Plan { catalog?.plan(for:selection) ?? Plan(items:[]) }
+    var folderIsCurrent: Bool { criteria.folder != nil && criteria == lastScan }
+    let pageSize = 100
+
+    private let mover: TrashMoving
+    private let loginHooks: LoginHooks
+    init(layout: HomeLayout = .current, mover: TrashMoving = MacTrash(), loginHooks: LoginHooks = LoginHooks()) {
+        self.layout = layout
+        self.mover = mover
+        self.loginHooks = loginHooks
+    }
+    func refresh() {
+        do { disk = try Disk.read(home: layout.home); diskIssue = nil }
+        catch {
+            disk = nil
+            diskIssue = error.localizedDescription
+        }
+        login = loginHooks.status()
+    }
+    func record(_ message: String) {
+        let time = Date().formatted(date: .omitted, time: .shortened)
+        history.insert("\(time)   \(message)", at: 0)
+    }
+    func navigate(_ target: Page) { if page != target { page = target } }
+    func summary(_ section: Page) -> Summary { stats.pages[section] ?? Summary() }
+    var junk: Summary { summary(.cleanup) }
+    func hasSelection(_ page: Page) -> Bool {
+        page.kinds.contains { (selection.byKind[$0] ?? 0) > 0 }
+    }
+    func query(_ scope: Kind? = nil) -> FileQuery {
+        FileQuery(page:page,kind:scope ?? filter,folder:group,order:order,text:search)
+    }
+    // Synchronous adapters for model tests. Live views use cancellable QueryPane.
+    var groups: [FolderTotal] {
+        (try? catalog?.rows(query(),excluding:selection.exclusions).folders) ?? []
+    }
+    var visibleItems: [Entry] {
+        guard let catalog, let rows = try? catalog.rows(query(),excluding:selection.exclusions) else { return [] }
+        return rows.indices.map { catalog.report.items[$0] }
+    }
+    func chooseFolder() {
+        let dialog = NSOpenPanel()
+        dialog.canChooseFiles = false
+        dialog.canChooseDirectories = true
+        dialog.allowsMultipleSelection = false
+        dialog.resolvesAliases = false
+        dialog.prompt = "Choose Folder"
+        if page == .space {
+            dialog.directoryURL = URL(fileURLWithPath:layout.home,isDirectory:true)
+            dialog.showsHiddenFiles = true
+            dialog.message = "Choose your home folder or a local subfolder, including hidden folders. Only names and storage metadata will be mapped."
+        } else {
+            dialog.message = "Choose a subfolder of your home outside projects. With comparison enabled, file contents and image previews are read locally."
+        }
+        guard dialog.runModal() == .OK, let url = dialog.url else { return }
+        selectFolder(url.path)
+    }
+    func selectFolder(_ path: String) {
+        guard !busy, panel == nil, page == .files || page == .space else { return }
+        let forMap = page == .space
+        if !forMap && path == layout.home {
+            error = "My Clutter needs a subfolder such as Downloads. To see sizes for your whole home, use Space Lens → Home Folder."
+            return
+        }
+        let policy = Policy(layout:layout,criteria:criteria)
+        let id = UUID()
+        token = id
+        checkingFolder = true
+        operation = Task.detached(priority:.userInitiated) { [weak self] in
+            do {
+                if forMap {
+                    _ = try SafeFS.checkMapFolder(path,policy:policy)
+                } else {
+                    try SafeFS.checkFolder(path,policy:policy,device:SafeFS.homeDevice(policy.layout))
+                }
+                try Task.checkCancellation()
+                await self?.didValidate(id,path,forMap:forMap)
+            } catch { await self?.failed(id,error) }
+        }
+    }
+    private func didValidate(_ id: UUID, _ folder: String, forMap: Bool) {
+        guard token == id else { return }
+        checkingFolder = false
+        operation = nil
+        if !stopping {
+            if forMap {
+                replaceFolderCatalog(nil)
+                mapRoot = folder
+            } else {
+                criteria.folder = folder
+                invalidatePersonal()
+            }
+        }
+        stopping = false
+    }
+
+    func invalidatePersonal() {
+        reset()
+    }
+
+    func scan() {
+        guard !busy, panel == nil else { return }
+        if page == .space && mapRoot == nil && catalog == nil && !(criteria.deep && criteria.wideMap) {
+            mapRoot = layout.home
+        }
+        let scope = page == .space ? mapRoot : nil
+        let policy = Policy(layout: layout, criteria: criteria)
+        let id = UUID()
+        token = id
+        stopping = false
+        cue("Pop")
+        feed.update = ProgressUpdate(label: "Preparing", visited: 0)
+        scanning = true
+        let gate = ProgressGate()
+        let callback: (ProgressUpdate) -> Void = { [weak self] update in
+            guard let part = gate.accept(update) else { return }
+            Task { @MainActor in
+                guard let self, self.token == id, self.scanning else { return }
+                self.feed.update = part
+            }
+        }
+        operation = Task.detached(priority: .userInitiated) { [weak self] in
+            do {
+                let result: Report
+                if let scope {
+                    result = try Inventory.folderMap(scope,layout:policy.layout,progress:callback)
+                } else {
+                    result = try FolderScanner(policy:policy,progress:callback).run()
+                }
+                try Task.checkCancellation()
+                callback(ProgressUpdate(label:"Preparing results",visited:result.visited))
+                let prepared = Catalog(result,layout:policy.layout)
+                try Task.checkCancellation()
+                await self?.finishScan(id, prepared, policy.criteria, map:scope)
+            } catch { await self?.failed(id, error) }
+        }
+    }
+    private func finishScan(_ id: UUID, _ prepared: Catalog, _ settings: Criteria, map: String?) {
+        guard id == token else { return }
+        if stopping { failed(id, CancellationError()); return }
+        scanning = false
+        operation = nil
+        let result = prepared.report
+        if let map {
+            showFolderMap(map, catalog: prepared)
+            refresh()
+            cue("Glass")
+            record("Mapped \(result.visited.formatted()) entries read-only. \(result.problemCount) issues.")
+            return
+        }
+        install(prepared)
+        cue("Glass")
+        selection.clear()
+        lastScan = settings
+        pageIndex = 0
+        filter = nil
+        group = nil
+        search = ""
+        refresh()
+        record("Scanned \(result.visited.formatted()) entries. Found \(result.items.count.formatted()) matches and \(result.problemCount) issues.")
+    }
+    func stop() {
+        guard busy, !stopping else { return }
+        cue("Tink")
+        operation?.cancel()
+        if moving {
+            // A completed Trash move must still be reflected in the receipt.
+            stopping = true
+            return
+        }
+        // Read-only work may be waiting in a system permission dialog. Invalidate
+        // callbacks now so a late result can't overwrite a new scan or selection.
+        let activity = checkingFolder ? "Folder check" : (mappingFolder ? "Map" : "Scan")
+        token = UUID()
+        operation = nil
+        scanning = false
+        checkingFolder = false
+        record("\(activity) stopped. Previous results kept.")
+    }
+    private func failed(_ id: UUID, _ failure: Error) {
+        guard id == token else { return }
+        operation = nil
+        stopping = false
+        moving = false
+        scanning = false
+        checkingFolder = false
+        if failure is CancellationError { record("Scan stopped. Previous results kept.") }
+        else { error = failure.localizedDescription; record(failure.localizedDescription) }
+    }
+
+    func review() {
+        guard !busy, !mappingFolder else { return }
+        pending = plan
+        if !pending.items.isEmpty { panel = .confirm }
+    }
+
+    func confirm(personal: Bool) {
+        guard !busy, !mappingFolder, panel == .confirm, let settings = lastScan, let current = catalog, !pending.items.isEmpty,
+              pending.items == plan.items, pending.personalCount == 0 || (personal && folderIsCurrent) else { return }
+        let snapshot = pending
+        panel = nil
+        movingTotal = snapshot.items.count
+        let mover = self.mover
+        let policy = Policy(layout: layout, criteria: settings)
+        let id = UUID()
+        token = id
+        stopping = false
+        feed.moved = 0
+        moving = true
+        let gate = ProgressGate()
+        let callback: (Int) -> Void = { [weak self] count in
+            guard count == snapshot.items.count || gate.ready() else { return }
+            Task { @MainActor in
+                guard let self, self.token == id, self.moveCount != nil else { return }
+                self.feed.moved = count
+            }
+        }
+        operation = Task.detached(priority: .userInitiated) { [weak self] in
+            do {
+                let result = try Cleanup(policy: policy, trash: mover, progress: callback)
+                    .perform(snapshot, confirmed: true, personalApproved: personal)
+                // A stop can follow successful moves. Always reconcile them on
+                // a fresh task, independent of the cancelled worker.
+                let updated = await Task.detached(priority:.userInitiated) {
+                    result.moved.isEmpty ? current : Catalog(current.report.afterMoving(result.moved,policy:policy),layout:policy.layout)
+                }.value
+                await self?.finishMove(id, result, updated)
+            } catch { await self?.failed(id, error) }
+        }
+    }
+    private func finishMove(_ id: UUID, _ result: Outcome, _ updated: Catalog) {
+        guard token == id else { return }
+        operation = nil
+        stopping = false
+        moving = false
+        outcome = result
+        install(updated)
+        cue(result.failures.isEmpty ? "Hero" : "Basso")
+        pageIndex = 0
+        selection.clear()
+        refresh()
+        record("Moved \(result.moved.count) files to Trash. \(result.failures.count) failed." + (result.stopped ? " Stopped early." : ""))
+        panel = .receipt
+    }
+
+    var loginText: String {
+        switch login {
+        case .enabled: return "On"
+        case .requiresApproval: return "Needs approval in System Settings"
+        case .notRegistered: return "Off"
+        case .notFound: return "Unavailable at this location"
+        @unknown default: return "Unknown"
+        }
+    }
+    func setLogin(_ enabled: Bool) {
+        approval = nil
+        do {
+            try loginHooks.change(enabled)
+            refresh()
+            record("Open LumaSweep at login — \(loginText)")
+        } catch {
+            refresh()
+            self.error = "\(error.localizedDescription) Install the app in Applications, then check Login Items & Extensions in System Settings."
+        }
+    }
+    func reveal(_ path: String) {
+        if FileManager.default.fileExists(atPath: path) {
+            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+        } else { error = "Finder can’t access this path. The item may have moved. Scan again.\n\(path)" }
+    }
+}
