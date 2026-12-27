@@ -1,0 +1,168 @@
+import AppKit
+import Darwin
+import SwiftUI
+import XCTest
+@testable import LumaSweep
+
+// Keep text crisp when generating the gallery on a non-Retina display.
+private final class GalleryWindow: NSWindow {
+    override var backingScaleFactor: CGFloat { 2 }
+}
+
+/// Render the actual app views with entirely synthetic, in-memory reports.
+/// LUMA_GALLERY_DIR="$PWD/Docs/Images" swift test --filter GalleryTests
+final class GalleryTests: XCTestCase {
+    private let layout = HomeLayout(home: "/Users/demo")
+
+    @MainActor func testGallery() async throws {
+        guard let path = ProcessInfo.processInfo.environment["LUMA_GALLERY_DIR"], !path.isEmpty else {
+            throw XCTSkip("Set LUMA_GALLERY_DIR to generate the README screenshots.")
+        }
+        let directory = URL(fileURLWithPath: path, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        _ = NSApplication.shared
+        let store = Store(layout: layout, loginHooks: LoginHooks(status: { .notRegistered }, change: { _ in XCTFail() }))
+        let previous = UserDefaults.standard.object(forKey: "motion")
+        defer { UserDefaults.standard.set(previous, forKey: "motion") }
+        store.animations = false
+        store.disk = Disk(total: 500_000_000_000, free: 148_000_000_000)
+        store.criteria = Criteria(folder: layout.home + "/Downloads")
+        let report = sampleReport(store.criteria)
+        store.report = report
+        store.lastScan = store.criteria
+        try await capture("smart-care", store: store, in: directory)
+
+        store.navigate(.cleanup)
+        store.selection.bulk(Array(report.items.prefix(2)), include: true)
+        try await capture("cleanup", store: store, in: directory)
+
+        store.selection.clear()
+        store.navigate(.files)
+        store.filter = .duplicate
+        store.selection.toggle(try XCTUnwrap(report.items.first { $0.match?.keep == false }))
+        try await capture("duplicates", store: store, in: directory)
+
+        store.selection.clear()
+        store.animations = true
+        store.navigate(.space)
+        store.showFolderMap(layout.home, catalog: try sampleMap())
+        try await capture("space-lens", store: store, in: directory, hover: layout.home + "/Projects")
+    }
+
+    private func sampleReport(_ criteria: Criteria) -> Report {
+        let policy = Policy(layout: layout, criteria: criteria)
+        var report = Report()
+        report.completed = Date(timeIntervalSince1970: 1_790_611_200)
+        report.visited = 28_413
+        func sample(_ path: String, _ kind: Kind, _ mb: Int64) -> Entry {
+            var value = stat()
+            value.st_mode = S_IFREG | 0o600
+            value.st_nlink = 1
+            value.st_ino = ino_t(report.items.count + 100)
+            value.st_size = mb * 1_000_000
+            value.st_blocks = (value.st_size + 511) / 512
+            value.st_mtimespec.tv_sec = 1_764_028_800
+            return Entry(path: path, kind: kind, reason: policy.explanation(kind), stamp: Fingerprint(value), parent: 3)
+        }
+        let files: [(Kind, String, Int64)] = [
+            (.cache, "Library/Caches/Canvas/Previews.cache", 1_240),
+            (.cache, "Library/Caches/Studio/Render.cache", 860),
+            (.cache, "Library/Caches/Atlas/Map Tiles.cache", 648),
+            (.cache, "Library/Caches/Canvas/Thumbnails.cache", 452),
+            (.cache, "Library/Caches/Reader/Artwork.cache", 315),
+            (.cache, "Library/Caches/Studio/Waveforms.cache", 242),
+            (.temp, "Library/Caches/Studio/Preview.tmp", 104),
+            (.logs, "Library/Logs/Canvas/Diagnostics.log", 42),
+            (.machineCache, "FixtureSystem/Library/Caches/Studio", 640),
+            (.machineLog, "FixtureSystem/Library/Logs/Studio", 18),
+            (.languages, "FixtureSystem/Applications/Atlas.app/Contents/Resources/fr.lproj", 12),
+            (.builds, "Library/Developer/Xcode/DerivedData/Sketchbook", 3_156),
+            (.backups, "Library/Application Support/MobileSync/Backup/Device", 8_312),
+            (.agent, "Library/LaunchAgents/com.example.atlas.plist", 1),
+            (.leftover, "Library/Preferences/com.example.sketchbook.plist", 2),
+            (.support, "Library/Application Support/com.example.sketchbook", 426),
+            (.both, "Downloads/Concert.mov", 1_820),
+            (.installer, "Downloads/Studio.dmg", 640)
+        ]
+        for (kind, suffix, mb) in files {
+            report.items.append(sample(layout.home + "/" + suffix, kind, mb))
+        }
+        let groups: [(String, Int64)] = [
+            ("Coastline.mov", 922), ("Portfolio.zip", 512), ("Overture.wav", 186),
+            ("Field Notes.pdf", 42), ("Patterns.zip", 37), ("Workshop.pdf", 18)
+        ]
+        for (name, mb) in groups {
+            let path = layout.home + "/Downloads/"
+            let first = sample(path + name, .duplicate, mb)
+            let paths = [first.path, path + "Copies/" + name]
+            report.clusters.append(Cluster(kind: .duplicate, paths: paths))
+            for file in paths {
+                var item = sample(file, .duplicate, mb)
+                item.match = MatchLink(anchor: first.path, stamp: first.stamp, keep: file == first.path, exact: true)
+                report.items.append(item)
+            }
+        }
+        return report
+    }
+
+    private func sampleMap() throws -> Catalog {
+        let folders: [(String, Int64)] = [
+            ("Documents", 48_240), ("Library", 35_160), ("Pictures", 19_860), ("Downloads", 10_450),
+            ("Movies", 8_400), ("Music", 6_750), ("Projects", 5_300), ("Desktop", 3_170),
+            ("Applications", 2_381), (".cache", 942), ("Fonts", 760), ("Books", 633),
+            ("Public", 518), ("Artwork", 325)
+        ]
+        var map = StorageMap()
+        var home = try map.makeRecord(layout.home)
+        home.flags = .directory
+        var children: [StorageMap.Record] = []
+        for (name, mb) in folders {
+            var folder = try map.makeRecord(name)
+            folder.flags = name.hasPrefix(".") ? [.directory, .hidden] : .directory
+            var data = try map.makeRecord("Sample.dat")
+            data.allocated = mb * 1_000_000
+            data.logical = mb * 1_040_000
+            var leaves = [data]
+            try map.put(&leaves, into: &folder)
+            folder.allocated = data.allocated
+            folder.logical = data.logical
+            home.allocated += folder.allocated
+            home.logical += folder.logical
+            children.append(folder)
+        }
+        try map.put(&children, into: &home)
+        var roots = [home]
+        try map.finish(&roots, files: folders.count)
+        var report = Report()
+        report.space.storage = map
+        report.space.total = home.logical
+        return Catalog(report, layout: layout)
+    }
+
+    @MainActor private func capture(_ name: String, store: Store, in directory: URL, hover: String? = nil) async throws {
+        let frame = NSRect(x: 0, y: 0, width: 1080, height: hover == nil ? 700 : 760)
+        let view = NSHostingView(rootView: RootView().environmentObject(store)
+            .frame(width: frame.width, height: frame.height)
+            .environment(\.colorScheme, .dark).environment(\.displayScale, 2))
+        view.frame = frame
+        let window = GalleryWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = view
+        defer { window.contentView = nil }
+        view.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(600))
+        if let hover {
+            store.lensHover.set(.bubble(hover))
+            try await Task.sleep(for: .milliseconds(400))
+        }
+        view.layoutSubtreeIfNeeded()
+        view.displayIfNeeded()
+        let bitmap = try XCTUnwrap(NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: Int(frame.width * 2), pixelsHigh: Int(frame.height * 2),
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        bitmap.size = view.bounds.size
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        let jpeg = try XCTUnwrap(bitmap.representation(using: .jpeg, properties: [.compressionFactor: 0.94]))
+        try jpeg.write(to: directory.appendingPathComponent(name + ".jpg"), options: .atomic)
+    }
+}
