@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
+    <key>CFBundleName</key><string>LumaSweep</string>
+    <key>CFBundleDisplayName</key><string>LumaSweep</string>
+    <key>CFBundleExecutable</key><string>LumaSweep</string>
+    <key>CFBundleIdentifier</key><string>local.lumasweep.mac</string>
+    <key>CFBundleIconFile</key><string>Icon.icns</string>
+    <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>3.3.0</string>
+    <key>CFBundleVersion</key><string>33</string>
+    <key>LSMinimumSystemVersion</key><string>14.0</string>
+    <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSPrincipalClass</key><string>NSApplication</string>
+    <key>NSDownloadsFolderUsageDescription</key><string>Read sizes for Space Lens or compare files locally in your chosen folder. Every move requires your confirmation.</string>
+    <key>NSDesktopFolderUsageDescription</key><string>Read sizes for Space Lens or compare files locally in your chosen folder. Every move requires your confirmation.</string>
+    <key>NSDocumentsFolderUsageDescription</key><string>Read sizes for Space Lens or compare files locally in your chosen folder. Every move requires your confirmation.</string>
+</dict>
+</plist>
