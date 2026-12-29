@@ -2,6 +2,13 @@
 
 Each release has a versioned Git tag and a [GitHub release](https://github.com/WahabAfridi789/LumaSweep/releases) with installation notes. GitHub links the changes to their merged pull requests.
 
+## 3.6.0 · Unreleased
+
+- Open Settings in the main window with the gear or Command-comma. Search six sections and return to the previous page with Escape.
+- Plan for a download or project using measured free space, an adjustable reserve and the estimated impact of files selected for review. Follow the estimate in the selection bar.
+- Confirm before changing scan options that would discard results. Optionally remember scan depth, thresholds and comparison preferences. Personal folders and wider mapping remain session-only.
+- Adjust the Performance refresh interval and remember the last app sort order.
+
 ## 3.5.0 · Unreleased
 
 - Open **Performance** from Smart Care or press Command-3. See memory pressure, compressed RAM, swap and CPU activity without a disk scan.

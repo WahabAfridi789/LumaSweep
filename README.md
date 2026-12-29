@@ -8,6 +8,16 @@ LumaSweep is a native SwiftUI app for macOS 14 and later. It maps folders down t
 
 [Download the latest release](https://github.com/WahabAfridi789/LumaSweep/releases/latest) · [Release history](CHANGELOG.md) · [Build from source](#build-from-source) · [User guide](Docs/Guide.md) · [Report an issue](https://github.com/WahabAfridi789/LumaSweep/issues)
 
+## Will this download fit?
+
+Open **Plan space** on Smart Care. Enter a project size and the space you want to keep free. See how much more you need, then follow a suggested cleanup category and watch the estimated gap change as you review files. The measured free space updates separately. [How the planner works](Docs/Guide.md#plan-space-for-a-project)
+
+| Settings | Space planner |
+| --- | --- |
+| ![In-window Settings with search, login, motion and sound preferences](Docs/Images/settings.jpg) | ![Space planner showing a 2 GB shortfall and the estimated effect of selections](Docs/Images/planner.jpg) |
+
+Click the **gear** or press **⌘,** to open [Settings](Docs/Guide.md#settings-in-the-main-window) in the main window. Search for “RAM” to change the sampling rate, or “duplicates” to change comparison rules. You can remember scan preferences while keeping the personal folder and wider mapping session-only.
+
 ## What’s slowing down my Mac?
 
 Open **Performance** with **⌘3**. Check memory pressure and recent CPU activity before closing anything. If memory pressure is normal, macOS can reuse its cache. When a task feels slow, choose **Set baseline**, repeat the task, and click **Change** to find apps whose memory footprint grew. **Switch** lets you save work first. **Quit…** asks one eligible app to close normally after confirmation.
