@@ -26,6 +26,6 @@ ditto -x -k "$staging/$name" "$staging/unpacked"
 app="$staging/unpacked/LumaSweep.app"
 codesign --verify --deep --strict --verbose=2 "$app"
 test "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = "$version"
-lipo -verify_arch "$arch" "$app/Contents/MacOS/LumaSweep"
+lipo "$app/Contents/MacOS/LumaSweep" -verify_arch "$arch"
 mv "$staging/$name" "dist/$name"
 (cd dist && shasum -a 256 "$name")
