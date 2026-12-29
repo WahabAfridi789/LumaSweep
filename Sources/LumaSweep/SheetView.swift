@@ -174,6 +174,7 @@ struct SheetView: View {
                     note("Some files are skipped","macOS protects some folders. Decline any prompt you don’t need. System files, app bundles, backups and configuration files cannot be moved. Project detection relies on recognized markers and cannot identify every project. Third-party sync folders cannot always be detected.")
                     note("Before you confirm","Quit affected apps and check backups. Only individual files go to Trash. If the move fails, there is no delete fallback. Restore in Finder with Put Back where available. APFS clones, snapshots and open files can reduce the space you actually recover.")
                     note("Space Lens","Home Folder includes hidden files, packages and Library. On disk counts allocated blocks, while logical size sums file lengths. Shared blocks may count more than once. Links are never followed. Open Partial Map to check access gaps.")
+                    note("Memory and CPU","Press Command-3 to check memory pressure. Set a baseline before opening a project, then sort by Change to spot growing apps. Switch to an app to save your work before requesting a normal quit. No app quits automatically.")
                     note("Login items","The app can request its own startup registration. Review other apps in System Settings → General → Login Items & Extensions. No administrator account or background helper is needed.")
                 }.padding(.trailing,12)
             }

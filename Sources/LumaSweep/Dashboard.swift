@@ -195,7 +195,7 @@ private struct SummaryCard: View {
         let needsFolder = section == .files && !store.folderIsCurrent
         let action = store.criteria.folder == nil ? "Choose folder" : "Ready to scan"
         let active = hover && store.animations && !reduce
-        Button { store.navigate(section) } label: {
+        Button { store.navigate(section, loginItems: section == .login) } label: {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 8) {
                     Image(systemName: section.symbol).foregroundStyle(section.tint).font(.system(size: 16))

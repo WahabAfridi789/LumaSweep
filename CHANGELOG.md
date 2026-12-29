@@ -2,6 +2,13 @@
 
 Each release has a versioned Git tag and a [GitHub release](https://github.com/WahabAfridi789/LumaSweep/releases) with installation notes. GitHub links the changes to their merged pull requests.
 
+## 3.5.0 · Unreleased
+
+- Open **Performance** from Smart Care or press Command-3. See memory pressure, compressed RAM, swap and CPU activity without a disk scan.
+- Set a baseline before starting a task. Search running apps and compare memory growth or CPU load, including measurable helpers inside the app bundle.
+- Switch to an app to review your work. A normal quit request for an eligible app requires confirmation. There is no force quit, bulk closing or automated cleanup.
+- Use **Clear scan data** to release LumaSweep’s own results, map and thumbnail cache. Files and saved exclusions stay in place.
+
 ## 3.4.0 · 2026-12-29
 
 ### Explore and review

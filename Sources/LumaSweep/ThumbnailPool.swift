@@ -9,6 +9,7 @@ actor ThumbnailLane {
         images.countLimit = 96
         images.totalCostLimit = 12 * 1024 * 1024
     }
+    func clear() { images.removeAllObjects() }
     func image(_ item: Entry, pixels: Int) -> CGImage? {
         guard !Task.isCancelled else { return nil }
         let st = item.stamp
@@ -24,6 +25,9 @@ actor ThumbnailLane {
 struct ThumbnailPool {
     static let shared = ThumbnailPool()
     private let lanes = [ThumbnailLane(),ThumbnailLane()]
+    func clear() async {
+        for lane in lanes { await lane.clear() }
+    }
     func load(_ item: Entry,pixels: Int) async -> CGImage? {
         await lanes[item.path.hashValue & 1].image(item,pixels:pixels)
     }

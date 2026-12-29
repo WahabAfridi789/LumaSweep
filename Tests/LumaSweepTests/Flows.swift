@@ -256,7 +256,7 @@ final class Flows: XCTestCase {
         try await capture("review",store)
         store.navigate(.apps)
         XCTAssertEqual(store.visibleItems.count,1)
-        store.navigate(.login)
+        store.navigate(.login, loginItems: true)
         XCTAssertEqual(store.visibleItems.count,1)
         XCTAssertTrue(store.visibleItems.allSatisfy { !$0.selectable })
         try await capture("login",store)

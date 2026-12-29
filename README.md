@@ -8,6 +8,14 @@ LumaSweep is a native SwiftUI app for macOS 14 and later. It maps folders down t
 
 [Download the latest release](https://github.com/WahabAfridi789/LumaSweep/releases/latest) · [Release history](CHANGELOG.md) · [Build from source](#build-from-source) · [User guide](Docs/Guide.md) · [Report an issue](https://github.com/WahabAfridi789/LumaSweep/issues)
 
+## What’s slowing down my Mac?
+
+Open **Performance** with **⌘3**. Check memory pressure and recent CPU activity before closing anything. If memory pressure is normal, macOS can reuse its cache. When a task feels slow, choose **Set baseline**, repeat the task, and click **Change** to find apps whose memory footprint grew. **Switch** lets you save work first. **Quit…** asks one eligible app to close normally after confirmation.
+
+![Performance with memory pressure, CPU history and changes for sample apps](Docs/Images/performance.jpg)
+
+Readings stay on this Mac and stop when you leave the view. Measurements are estimates. Some helpers and system processes only appear in Activity Monitor. [Reading the numbers and checking a slowdown](Docs/Guide.md#investigate-a-slow-mac)
+
 ## Find out what changed
 
 Start a **Quick** or **Deep** scan. Point at a cleanup category to see how much it contributes, or click it to review the individual files. **Compare scans** tracks up to eight scans with the same options and exclusions during this session. A lower junk total can reflect changed files or access, so check the volume’s free space separately.
@@ -60,7 +68,7 @@ The map stays on the selected volume and avoids downloading cloud placeholders. 
 
 ![Searching and managing saved and session exclusions](Docs/Images/exclusions.jpg)
 
-**Performance** lists user LaunchAgents and can request registration of LumaSweep itself at login. Use System Settings for other apps’ login items. **My Activity** shows the session’s operations and the last cleanup receipt.
+**Performance → Login Items** lists user LaunchAgents and can request registration of LumaSweep itself at login. Use System Settings for other apps’ login items. **My Activity** shows the session’s operations and the last cleanup receipt.
 
 All screenshots show real app views populated by the [sample gallery test](Tests/LumaSweepTests/GalleryTests.swift).
 

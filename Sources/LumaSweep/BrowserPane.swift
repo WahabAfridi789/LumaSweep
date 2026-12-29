@@ -41,6 +41,9 @@ struct BrowserPane: View {
                 }
             }
             Spacer(minLength:4)
+            if store.page == .login {
+                Button { store.navigate(.login) } label: { Label("Memory & CPU", systemImage: "memorychip") }
+            }
             Button { store.panel = .settings } label: { Image(systemName:"gearshape") }.help("Settings")
             if let report = store.report {
                 if store.page == .cleanup {
