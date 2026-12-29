@@ -2,21 +2,25 @@
 
 Each release has a versioned Git tag and a [GitHub release](https://github.com/WahabAfridi789/LumaSweep/releases) with installation notes. GitHub links the changes to their merged pull requests.
 
-## 3.6.0 · Unreleased
+## 3.6.0 · 2026-12-29
+
+[Download for Apple silicon](https://github.com/WahabAfridi789/LumaSweep/releases/download/v3.6.0/LumaSweep-3.6.0-arm64.zip) · [Release notes](https://github.com/WahabAfridi789/LumaSweep/releases/tag/v3.6.0)
+
+This is the first public download since 3.3.0. It includes the storage and performance improvements from the 3.4.0 and 3.5.0 previews.
+
+### Settings and space planning
 
 - Open Settings in the main window with the gear or Command-comma. Search six sections and return to the previous page with Escape.
 - Plan for a download or project using measured free space, an adjustable reserve and the estimated impact of files selected for review. Follow the estimate in the selection bar.
 - Confirm before changing scan options that would discard results. Optionally remember scan depth, thresholds and comparison preferences. Personal folders and wider mapping remain session-only.
 - Adjust the Performance refresh interval and remember the last app sort order.
 
-## 3.5.0 · Unreleased
+### Memory and CPU
 
 - Open **Performance** from Smart Care or press Command-3. See memory pressure, compressed RAM, swap and CPU activity without a disk scan.
 - Set a baseline before starting a task. Search running apps and compare memory growth or CPU load, including measurable helpers inside the app bundle.
 - Switch to an app to review your work. A normal quit request for an eligible app requires confirmation. There is no force quit, bulk closing or automated cleanup.
 - Use **Clear scan data** to release LumaSweep’s own results, map and thumbnail cache. Files and saved exclusions stay in place.
-
-## 3.4.0 · 2026-12-29
 
 ### Explore and review
 
@@ -33,7 +37,7 @@ Each release has a versioned Git tag and a [GitHub release](https://github.com/W
 - Invalidate selections immediately when scan thresholds change. Keep excluded reference files visible as locked context without loading previews.
 - Check releases and pull requests on macOS and verify the extracted archive before distribution.
 
-[Changes from 3.3.0](https://github.com/WahabAfridi789/LumaSweep/compare/v3.3.0...v3.4.0)
+[Changes from 3.3.0](https://github.com/WahabAfridi789/LumaSweep/compare/v3.3.0...v3.6.0)
 
 ## 3.3.0 · 2026-12-27
 
