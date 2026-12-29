@@ -63,8 +63,9 @@ struct HomeStart: View {
             }
             Spacer(minLength: 0)
             HStack(spacing: 14) {
-                ShortcutTile(page: .space, hint: "Explore folders by size", motion: motion)
-                ShortcutTile(page: .files, hint: "Find duplicates and large files", motion: motion)
+                ShortcutTile(page: .space, hint: "Folder sizes", motion: motion)
+                ShortcutTile(page: .files, hint: "Duplicates & large files", motion: motion)
+                ShortcutTile(page: .login, hint: "Memory & CPU", motion: motion)
             }
             Label("Scans are read-only. You choose what goes to Trash.", systemImage: "checkmark.shield")
                 .font(.callout).foregroundStyle(.white.opacity(0.72))
@@ -130,17 +131,17 @@ private struct ShortcutTile: View {
 
     var body: some View {
         Button { store.navigate(page) } label: {
-            HStack(spacing: 14) {
+            HStack(spacing: 10) {
                 Image(systemName: page.symbol).font(.system(size: 22)).foregroundStyle(page.tint)
-                    .frame(width: 44, height: 44).background(page.tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 13))
+                    .frame(width: 36, height: 36).background(page.tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 11))
                 VStack(alignment: .leading, spacing: 5) {
                     Text(page.rawValue).font(.system(size: 15, weight: .semibold))
-                    Text(hint).font(.callout).foregroundStyle(.white.opacity(0.78)).lineLimit(1)
+                    Text(hint).font(.callout).foregroundStyle(.white.opacity(0.78)).lineLimit(1).minimumScaleFactor(0.85)
                 }
                 Spacer(minLength: 2)
                 Image(systemName: "arrow.up.right").foregroundStyle(over ? page.tint : .white.opacity(0.7))
                     .offset(x: over && motion ? 2 : 0, y: over && motion ? -2 : 0)
-            }.padding(.horizontal, 18).frame(maxWidth: .infinity).frame(height: 86)
+            }.padding(.horizontal, 12).frame(maxWidth: .infinity).frame(height: 86)
                 .background(.white.opacity(over ? 0.14 : 0.075), in: RoundedRectangle(cornerRadius: 18))
                 .overlay(RoundedRectangle(cornerRadius: 18).stroke(page.tint.opacity(over ? 0.7 : 0.24)))
                 .contentShape(Rectangle())

@@ -123,6 +123,9 @@ final class Store: ObservableObject {
         didSet { UserDefaults.standard.set(animations,forKey:"motion") }
     }
     @Published var startOver = false
+    @Published var showingLoginItems = false
+    var showingPerformance: Bool { page == .login && !showingLoginItems }
+    let performance = PerformanceMonitor()
     var compact: Bool {
         if busy { return false }
         if page == .space { return lensCatalog != nil }
@@ -139,6 +142,7 @@ final class Store: ObservableObject {
         comparison = ScanComparison()
         afterCleanup = false
         report = nil
+        Task { await ThumbnailPool.shared.clear() }
         if lastScan != nil { lastScan = nil }
         resetQuery()
     }
@@ -280,8 +284,10 @@ final class Store: ObservableObject {
         history.insert("\(time)   \(message)", at: 0)
     }
     var canNavigate: Bool { !busy && panel == nil && approval == nil && !startOver && error == nil }
-    func navigate(_ target: Page) {
-        guard canNavigate, page != target else { return }
+    func navigate(_ target: Page, loginItems: Bool = false) {
+        guard canNavigate else { return }
+        if target == .login { showingLoginItems = loginItems }
+        guard page != target else { return }
         page = target
         cue(.navigate)
     }
@@ -362,7 +368,7 @@ final class Store: ObservableObject {
     }
 
     func scan() {
-        guard canNavigate else { return }
+        guard canNavigate, !showingPerformance else { return }
         if page == .space && mapRoot == nil && catalog == nil && !(criteria.deep && criteria.wideMap) {
             mapRoot = layout.home
         }

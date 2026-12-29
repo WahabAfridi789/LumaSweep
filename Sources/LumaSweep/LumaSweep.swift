@@ -17,7 +17,7 @@ struct LumaSweep: App {
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("Scan") { store.scan() }.keyboardShortcut("r")
-                    .disabled(!store.canNavigate)
+                    .disabled(!store.canNavigate || store.showingPerformance)
             }
             CommandMenu("Go") {
                 ForEach(Array(Page.navigation.enumerated()), id: \.element.id) { index, target in
@@ -58,6 +58,8 @@ struct RootView: View {
                     Dashboard()
                 } else if store.page == .home {
                     HomeStart()
+                } else if store.showingPerformance {
+                    PerformanceView(monitor: store.performance)
                 } else if !store.compact {
                     Welcome()
                 } else if store.page == .space {
@@ -84,10 +86,12 @@ struct RootView: View {
         .sheet(item: $store.panel) { which in
             SheetView(which: which).environmentObject(store)
         }
-        .alert("Start over?",isPresented:$store.startOver) {
+        .alert(store.showingPerformance ? "Clear scan data from memory?" : "Start over?",isPresented:$store.startOver) {
             Button("Cancel",role:.cancel) {}
-            Button("Start Over") { store.reset() }
-        } message: { Text("Clear scan results and selections? Session exclusions and your chosen folder will stay in place.") }
+            Button(store.showingPerformance ? "Clear Scan Data" : "Start Over") { store.reset() }
+        } message: {
+            Text("Clear LumaSweep’s scan results, map, comparisons, previews and selections? Your files, exclusions and folder choice stay in place.")
+        }
         .alert("LumaSweep couldn’t finish", isPresented: Binding(get:{store.error != nil},set:{if !$0 { store.error = nil }})) {
             Button("OK", role: .cancel) {}
         } message: { Text(store.error ?? "") }

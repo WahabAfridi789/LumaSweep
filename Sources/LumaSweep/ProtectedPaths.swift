@@ -88,7 +88,7 @@ struct ProtectedPathsView: View {
                 }
             }
             HStack {
-                Button("Login Items") { store.navigate(.login) }
+                Button("Login Items") { store.navigate(.login, loginItems: true) }
                 Spacer()
                 Button("Start Over") { store.startOver = true }.disabled(store.report == nil)
             }
