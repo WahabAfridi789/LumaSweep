@@ -30,7 +30,7 @@ struct Welcome: View {
         VStack(spacing:0) {
             HStack {
                 Spacer()
-                Button { store.panel = .settings } label: {
+                Button { store.openSettings(page == .files ? .files : .scans) } label: {
                     Image(systemName:"slider.horizontal.3").frame(width:29,height:29).background(.white.opacity(0.12),in:Circle())
                 }.buttonStyle(.plain).help("Scan settings")
             }.padding(.trailing,19).padding(.top,16)
@@ -56,7 +56,7 @@ struct Welcome: View {
                                 Button("Clear") { store.closeFolderMap() }
                             }
                         } else if store.criteria.deep {
-                            Toggle("Include apps and shared folders",isOn:$store.criteria.wideMap)
+                            Toggle("Include apps and shared folders",isOn:store.scanOption(\.wideMap))
                                 .help("Extend the general scan. Choosing a folder instead maps only that location.")
                         }
                         HStack(spacing:10) {
@@ -72,12 +72,12 @@ struct Welcome: View {
                     }
                     if page == .files {
                         HStack(spacing:10) {
-                            Picker("Size",selection:$store.criteria.megabytes) {
-                                ForEach([10,50,100,500,1000,5000],id:\.self) { Text("≥ \($0) MB").tag($0) }
+                            Picker("Size",selection:store.scanOption(\.megabytes)) {
+                                ForEach(Criteria.sizes,id:\.self) { Text("≥ \($0) MB").tag($0) }
                             }.labelsHidden().frame(width:124)
                             Text("or")
-                            Picker("Age",selection:$store.criteria.days) {
-                                ForEach([30,90,180,365,730],id:\.self) { Text("≥ \($0) days").tag($0) }
+                            Picker("Age",selection:store.scanOption(\.days)) {
+                                ForEach(Criteria.ages,id:\.self) { Text("≥ \($0) days").tag($0) }
                             }.labelsHidden().frame(width:124)
                         }
                         Button { store.chooseFolder() } label: {
@@ -108,56 +108,5 @@ struct Welcome: View {
                 }.font(.system(size:11)).foregroundStyle(.white.opacity(0.75)).padding(.horizontal,26).padding(.bottom,13)
             }.padding(.bottom,12)
         }.foregroundStyle(.white).frame(maxWidth:.infinity,maxHeight:.infinity)
-    }
-}
-
-struct PreferencesPane: View {
-    @EnvironmentObject var store: Store
-    var body: some View {
-        VStack(alignment:.leading,spacing:16) {
-            Text("Settings").font(.title.bold())
-            GroupBox {
-                VStack(alignment:.leading,spacing:12) {
-                    Toggle("Deep scan",isOn:$store.criteria.deep)
-                    Text("Inventory shared caches and logs, Xcode output, device backups and app languages. Check user preferences and login configurations locally. Protected results cannot be moved.")
-                    Toggle("Wider Space Lens map",isOn:$store.criteria.wideMap).disabled(!store.criteria.deep)
-                    Text("Also measure home, hidden files, Applications, shared Library and developer tools during general scans. macOS may ask for folder access. Mapping alone never makes an item eligible for cleanup.").font(.caption)
-                    Divider()
-                    Toggle("Compare files and images in My Clutter",isOn:$store.criteria.compare)
-                    Text("Reads local file data for exact matches and decodes thumbnails for image comparison. Leave off for a metadata-only check of this folder.")
-                    Picker("Compare files larger than",selection:$store.criteria.minimumKB) {
-                        Text("0 bytes").tag(0)
-                        Text("100 KB").tag(100)
-                        Text("1 MB").tag(1000)
-                    }.disabled(!store.criteria.compare)
-                    HStack {
-                        Text(store.criteria.folder ?? "No personal folder selected").lineLimit(1).truncationMode(.middle)
-                        Spacer()
-                        if store.criteria.folder != nil { Button("Remove Folder") { store.criteria.folder = nil } }
-                    }
-                }.padding(9).frame(maxWidth:.infinity,alignment:.leading)
-            }
-            GroupBox {
-                VStack(alignment:.leading,spacing:10) {
-                    HStack {
-                        Toggle("Play sound effects",isOn:$store.sound)
-                        Spacer()
-                        Toggle("Animate transitions",isOn:$store.animations)
-                    }
-                    HStack(spacing:10) {
-                        Image(systemName:"speaker.fill")
-                        Slider(value:$store.volume, in:0.05...1, step:0.01)
-                            .accessibilityLabel("Effect volume")
-                        Text(store.volume.formatted(.percent.precision(.fractionLength(0)))).monospacedDigit().frame(width:42)
-                        Button("Test sound") { store.cue(.complete) }
-                    }.disabled(!store.sound)
-                    Toggle("Soft click on sidebar navigation",isOn:$store.navigationSounds)
-                        .disabled(!store.sound)
-                }.padding(8).frame(maxWidth:.infinity,alignment:.leading)
-            }
-            Text("Changing scan options clears results and selections. Sound, motion and saved exclusions stay on this Mac.")
-                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
-            Spacer()
-        }
     }
 }

@@ -17,7 +17,7 @@ struct LumaSweep: App {
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("Scan") { store.scan() }.keyboardShortcut("r")
-                    .disabled(!store.canNavigate || store.showingPerformance)
+                    .disabled(!store.canNavigate || store.showingPerformance || store.settingsSection != nil)
             }
             CommandMenu("Go") {
                 ForEach(Array(Page.navigation.enumerated()), id: \.element.id) { index, target in
@@ -25,9 +25,15 @@ struct LumaSweep: App {
                         .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
                         .disabled(!store.canNavigate)
                 }
+                if store.settingsSection != nil {
+                    Divider()
+                    Button(store.settingsQuery.isEmpty ? "Back from Settings" : "Clear Settings Search") {
+                        store.exitSettings()
+                    }.disabled(!store.canNavigate)
+                }
             }
             CommandGroup(replacing:.appSettings) {
-                Button("Settings…") { store.panel = .settings }.keyboardShortcut(",")
+                Button("Settings…") { store.openSettings() }.keyboardShortcut(",")
                     .disabled(!store.canNavigate)
             }
             CommandGroup(replacing: .help) {
@@ -48,12 +54,14 @@ struct RootView: View {
         ZStack {
             // Keep a single background. Crossfading two full-screen gradient
             // stacks is unnecessary behind the opaque results browser.
-            Surface(page:store.page)
+            Surface(page:store.settingsSection == nil ? store.page : .home)
             HStack(spacing: 0) {
                 Sidebar().frame(width: store.compact ? 72 : 210).disabled(store.busy)
                 Group {
                 if store.busy {
                     Working()
+                } else if let section = store.settingsSection {
+                    SettingsView(section: section)
                 } else if store.page == .home, store.report != nil {
                     Dashboard()
                 } else if store.page == .home {
@@ -86,11 +94,19 @@ struct RootView: View {
         .sheet(item: $store.panel) { which in
             SheetView(which: which).environmentObject(store)
         }
-        .alert(store.showingPerformance ? "Clear scan data from memory?" : "Start over?",isPresented:$store.startOver) {
+        .alert((store.showingPerformance || store.settingsSection != nil) ? "Clear scan data from memory?" : "Start over?",isPresented:$store.startOver) {
             Button("Cancel",role:.cancel) {}
-            Button(store.showingPerformance ? "Clear Scan Data" : "Start Over") { store.reset() }
+            Button((store.showingPerformance || store.settingsSection != nil) ? "Clear Scan Data" : "Start Over") { store.reset() }
         } message: {
             Text("Clear LumaSweep’s scan results, map, comparisons, previews and selections? Your files, exclusions and folder choice stay in place.")
+        }
+        .alert("Change scan options?", isPresented: Binding(
+            get: { store.pendingOptions != nil }, set: { if !$0 { store.pendingOptions = nil } }
+        ), presenting: store.pendingOptions) { next in
+            Button("Cancel", role: .cancel) {}
+            Button("Apply and Clear Results", role: .destructive) { store.criteria = next }
+        } message: { _ in
+            Text("This clears the current results, map, comparisons and selections. Your files and exclusions stay in place.")
         }
         .alert("LumaSweep couldn’t finish", isPresented: Binding(get:{store.error != nil},set:{if !$0 { store.error = nil }})) {
             Button("OK", role: .cancel) {}
@@ -115,8 +131,11 @@ struct Sidebar: View {
             Spacer(minLength:12)
             ForEach(Page.utilities) { row($0) }
             HStack(spacing:8) {
-                Button { store.panel = .settings } label: { Image(systemName:"gearshape").frame(width:22,height:21) }
-                    .help("Scan and experience settings")
+                Button { store.openSettings() } label: { Image(systemName:"gearshape").frame(width:22,height:21) }
+                    .background(.white.opacity(store.settingsSection == nil ? 0 : 0.16),
+                                in: RoundedRectangle(cornerRadius: 14).inset(by: -10))
+                    .accessibilityLabel("Settings").accessibilityAddTraits(store.settingsSection == nil ? [] : .isSelected)
+                    .help("Settings (⌘,)")
                 if !compact {
                     Button { store.panel = .help } label: { Image(systemName:"questionmark.circle").frame(width:22,height:21) }
                         .help("How LumaSweep works")
@@ -131,7 +150,7 @@ struct Sidebar: View {
         .overlay(alignment:.trailing) { Rectangle().fill(.white.opacity(compact ? 0 : 0.065)).frame(width:1) }
     }
     func row(_ item: Page) -> some View {
-        let active = store.page == item
+        let active = store.settingsSection == nil && store.page == item
         return Button { store.navigate(item) } label: {
             HStack(spacing:13) {
                 Image(systemName:item.symbol).font(.system(size:16,weight:.medium))

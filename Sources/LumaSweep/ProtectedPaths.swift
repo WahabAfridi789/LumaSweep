@@ -46,7 +46,7 @@ struct ProtectedPathsView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button("Scan Settings…") { store.panel = .settings }
+                Button("Scan Settings…") { store.openSettings(.scans) }
                 Button("How It Works") { store.panel = .help }
             }
             Text("Excluded items stay out of cleanup suggestions and selections. Scans can still measure them and compare their contents when file comparison is enabled. Save stores the exact path in local settings across launches.")
