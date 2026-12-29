@@ -73,11 +73,13 @@ struct MotionProbeApp: App {
     func run() async {
         guard !started else { return }
         started = true
-        NSApp.activate(ignoringOtherApps:true)
+        let oneShot = ProcessInfo.processInfo.environment["LUMA_PROBE_ONCE"] == "1"
+        if !oneShot { NSApp.activate(ignoringOtherApps:true) }
         let home = root
+        var created = false
         do {
             try FileManager.default.createDirectory(at:home,withIntermediateDirectories:false)
-            defer { Task.detached { try? FileManager.default.removeItem(at:home) } }
+            created = true
             try await Task.detached { try Self.seed(home) }.value
             guard let view = NSApp.windows.first(where:{$0.isVisible && $0.contentView != nil})?.contentView else {
                 throw SweepError("No test window.")
@@ -113,7 +115,15 @@ struct MotionProbeApp: App {
             let reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
             message = "Display-link callback intervals · 40,000 files\n" + lines.joined(separator:"\n")
                 + "\nReduce Motion: \(reduced)   Animations: \(store.animations)   Finished"
-            print(message)
-        } catch { message = error.localizedDescription }
+        } catch { message = "Probe failed. " + error.localizedDescription }
+        if created {
+            do { try await Task.detached { try FileManager.default.removeItem(at:home) }.value }
+            catch { message += "\nCould not remove test fixture. " + error.localizedDescription }
+        }
+        print(message)
+        if oneShot {
+            fflush(stdout)
+            NSApp.terminate(nil)
+        }
     }
 }

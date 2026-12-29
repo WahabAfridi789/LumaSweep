@@ -33,6 +33,7 @@ struct Manager: View {
         let chosen = store.filter ?? current.kinds.first(where:{(kindStats[$0]?.count ?? 0) > 0}) ?? current.kinds[0]
         let kind = current.kinds.contains(chosen) ? chosen : current.kinds[0]
         let grouped = kind == .duplicate || kind == .similar
+        let allLargeOrOld = kind.largeOrOld && store.filter == nil
         HStack(spacing:0) {
             VStack(alignment:.leading,spacing:5) {
                 ForEach(sections.indices,id:\.self) { i in
@@ -55,7 +56,7 @@ struct Manager: View {
                     }.buttonStyle(.plain)
                 }
                 Spacer()
-                Label("Review only",systemImage:"lock.fill").font(.caption).foregroundStyle(.secondary)
+                Label("Manual review",systemImage:"lock.fill").font(.caption).foregroundStyle(.secondary)
                     .padding(.leading,8)
             }.padding(.horizontal,9).padding(.vertical,19).frame(width:169)
             Divider()
@@ -68,35 +69,48 @@ struct Manager: View {
                         .fixedSize(horizontal:false,vertical:true).padding(.horizontal,10)
                     ScrollView {
                         VStack(spacing:3) {
+                            if kind.largeOrOld {
+                                let size = current.kinds.reduce(Int64(0)) { $0 + (kindStats[$1]?.size ?? 0) }
+                                category(nil, size:size, active:allLargeOrOld, section:section)
+                            }
                             ForEach(current.kinds) { k in
-                                Button {
-                                    store.group = nil
-                                    store.filter = k
-                                    store.search = ""
-                                } label: {
-                                    HStack(spacing:9) {
-                                        Badge(icon:k.symbol,color:store.page.hue)
-                                        VStack(alignment:.leading,spacing:3) {
-                                            Text(k.rawValue).font(.system(size:12,weight:.medium)).lineLimit(2)
-                                            Text(bytes(kindStats[k]?.size ?? 0)).font(.caption).foregroundStyle(.secondary)
-                                        }
-                                        Spacer(minLength:0)
-                                        if k.locked { Image(systemName:"lock.fill").font(.caption2).foregroundStyle(.secondary) }
-                                    }.padding(.horizontal,9).frame(height:51)
-                                        .background(Color(hex:0xe6e4f0,opacity:kind == k ? 1 : 0),in:RoundedRectangle(cornerRadius:8))
-                                        .contentShape(Rectangle())
-                                }.buttonStyle(.plain)
+                                category(k, size:kindStats[k]?.size ?? 0, active:kind == k && !allLargeOrOld, section:section)
                             }
                         }
                     }
                 }.padding(.horizontal,10).padding(.top,21).frame(width:220)
                 Divider()
                 VStack(alignment:.leading,spacing:3) {
-                    Text(kind.rawValue).font(.headline).padding(.leading,21).padding(.top,19)
-                    DeferredContent { Results(scope:kind) }
+                    Text(allLargeOrOld ? "All matches" : kind.rawValue).font(.headline).padding(.leading,21).padding(.top,19)
+                    DeferredContent {
+                        Results(scope:allLargeOrOld ? nil : kind, largeOrOldOnly:allLargeOrOld)
+                            .id(kind.largeOrOld)
+                    }
                 }.frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading)
             }
         }.frame(maxWidth:.infinity,maxHeight:.infinity)
+            .onAppear { preferredSection = section }
+    }
+
+    private func category(_ kind: Kind?, size: Int64, active: Bool, section: Int) -> some View {
+        Button {
+            preferredSection = section
+            store.group = nil
+            store.filter = kind
+            store.search = ""
+        } label: {
+            HStack(spacing:9) {
+                Badge(icon:kind?.symbol ?? "square.grid.2x2.fill", color:store.page.hue)
+                VStack(alignment:.leading,spacing:3) {
+                    Text(kind?.rawValue ?? "All matches").font(.system(size:12,weight:.medium)).lineLimit(2)
+                    Text(bytes(size)).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength:0)
+                if kind?.locked == true { Image(systemName:"lock.fill").font(.caption2).foregroundStyle(.secondary) }
+            }.padding(.horizontal,9).frame(height:51)
+                .background(Color(hex:0xe6e4f0,opacity:active ? 1 : 0),in:RoundedRectangle(cornerRadius:8))
+                .contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected : [])
     }
 
     func guide(_ name: String) -> String {
@@ -105,7 +119,7 @@ struct Manager: View {
         case "Xcode Junk": return "Folder totals include the old build files shown separately. Quit Xcode and stop builds before cleanup."
         case "System Junk": return "Shared data stays protected. Select older user files individually or by page."
         case "Backups": return "Use Finder to manage device backups. Every backup here is protected."
-        case "Large & Old Files": return "Age uses the last modification date. Review personal files one by one."
+        case "Large & Old Files": return "Age uses the last modification date. Narrow results by file type or search the path."
         case "Installers": return "Disk images, packages and XIP downloads at least a week old."
         default: return "A missing app or unreadable preference can be a false positive. Check the path in Finder."
         }
@@ -136,7 +150,7 @@ struct ClusterBrowser: View {
         VStack(spacing:0) {
             HStack(spacing:12) {
                 Text(kind.rawValue).font(.headline)
-                TextField("Search groups",text:$query).textFieldStyle(.roundedBorder)
+                ResultSearch(title:"Search groups", text:$query)
                 Picker("Sort",selection:$order) { ForEach(Order.allCases,id:\.self) { Text($0.rawValue).tag($0) } }.frame(width:160)
             }.padding(14)
             .onChange(of:query) { _,_ in selected = nil; focus = nil }
@@ -175,8 +189,13 @@ struct ClusterBrowser: View {
                                     }.font(.system(size:12))
                                     Spacer(minLength:0)
                                     let count = picks.value.byGroup[family.id] ?? 0
-                                    Text("\(count)/\(family.files.count)").font(.caption).padding(4)
-                                        .background(Color.white,in:RoundedRectangle(cornerRadius:5))
+                                    if family.selectableCount > 0 {
+                                        Text("\(count)/\(family.selectableCount)").font(.caption).padding(4)
+                                            .background(Color.white,in:RoundedRectangle(cornerRadius:5))
+                                            .help("\(count) selected out of \(family.selectableCount) reviewable copies")
+                                    } else {
+                                        Image(systemName:"lock.fill").font(.caption).foregroundStyle(.secondary)
+                                    }
                                 }.padding(8).contentShape(Rectangle())
                                     .background(Color(hex:0xe5e3f1,opacity:current?.id == family.id ? 1 : 0),in:RoundedRectangle(cornerRadius:8))
                             }.buttonStyle(.plain)
@@ -186,27 +205,41 @@ struct ClusterBrowser: View {
             }.padding(.horizontal,14).padding(.top,18).frame(width:232)
             Divider()
             if let current {
-                let file = focus.flatMap { entry in current.files.first(where:{ $0.path == entry.path }) } ?? current.files[0]
-                VStack(spacing:10) {
+                comparison(current).id(current.id)
+            } else {
+                Text("No matching groups.").foregroundStyle(.secondary).frame(maxWidth:.infinity,maxHeight:.infinity)
+            }
+        }
+    }
+
+    private func comparison(_ group: Family) -> some View {
+        let file = focus.flatMap { entry in group.files.first(where:{ $0.path == entry.path }) } ?? group.files[0]
+        return GeometryReader { proxy in
+            // Keep a pair of thumbnails and their controls visible in the
+            // smallest window. Long paths can scroll past the preview.
+            let previewHeight = max(148, proxy.size.height - (group.excludedReference == nil ? 164 : 184))
+            let thumbnailSize = min(58, (previewHeight - 68) / 2)
+            ScrollView {
+                VStack(spacing:8) {
                     HStack {
-                        Label("Reference protected",systemImage:"checkmark.shield.fill").foregroundStyle(.green)
+                        if let reference = group.excludedReference {
+                            VStack(alignment:.leading,spacing:3) {
+                                Label("Excluded reference · \(bytes(reference.size))",systemImage:"lock.fill")
+                                    .fontWeight(.medium).foregroundStyle(Color.berry)
+                                Text(reference.path).font(.caption).lineLimit(1).truncationMode(.middle)
+                                    .help(reference.path).textSelection(.enabled)
+                            }
+                        } else {
+                            Label("Reference protected",systemImage:"checkmark.shield.fill").foregroundStyle(.green)
+                        }
                         Spacer()
-                        Button("Show in Finder") { store.reveal(file.path) }
+                        Button("Show in Finder") { store.reveal(file.path) }.help(file.path)
                     }.font(.callout)
                     HStack(spacing:13) {
                         ScrollView {
                             LazyVStack(spacing:10) {
-                                ForEach(current.files) { item in
-                                    VStack(spacing:4) {
-                                        Button { focus = item } label: {
-                                            Thumbnail(item:item,size:58)
-                                                .overlay(RoundedRectangle(cornerRadius:6).stroke(file.id == item.id ? Color.berry : .clear,lineWidth:2))
-                                        }.buttonStyle(.plain).help(item.path)
-                                        if item.selectable {
-                                            Toggle("Move",isOn:Binding(get:{picks.value.selected.contains(item.id)},set:{ _ in store.selection.toggle(item) }))
-                                                .toggleStyle(.checkbox).font(.caption)
-                                        } else { Label("Keep",systemImage:"lock.fill").font(.caption).foregroundStyle(.green) }
-                                    }
+                                ForEach(group.files) { item in
+                                    choice(item, focused:file.id == item.id, size:thumbnailSize)
                                 }
                             }.padding(4)
                         }.frame(width:82)
@@ -215,12 +248,28 @@ struct ClusterBrowser: View {
                             Text(file.name).fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
                             Text("\(bytes(file.size))  ·  \(file.stamp.date.formatted())").font(.caption)
                         }.frame(maxWidth:.infinity)
-                    }.frame(minHeight:135)
+                    }.frame(height:previewHeight)
                     Divider()
-                    FileRow(item:file)
+                    FileRow(item:file).id(file.id)
                 }.padding(.top,15).padding(.horizontal,12)
+            }
+        }
+    }
+
+    private func choice(_ item: Entry, focused: Bool, size: CGFloat) -> some View {
+        VStack(spacing:4) {
+            Button { focus = item } label: {
+                Thumbnail(item:item,size:size)
+                    .overlay(RoundedRectangle(cornerRadius:6).stroke(focused ? Color.berry : .clear,lineWidth:2))
+            }.buttonStyle(.plain).help(item.path).accessibilityLabel("Inspect \(item.name)")
+            if item.selectable {
+                Toggle("Select",isOn:Binding(get:{picks.value.selected.contains(item.id)},set:{ value in
+                    guard value != picks.value.selected.contains(item.id) else { return }
+                    focus = item
+                    store.selection.toggle(item)
+                })).toggleStyle(.checkbox).font(.caption).accessibilityLabel("Select \(item.name)")
             } else {
-                Text("No matching groups.").foregroundStyle(.secondary).frame(maxWidth:.infinity,maxHeight:.infinity)
+                Label("Keep",systemImage:"lock.fill").font(.caption).foregroundStyle(.green)
             }
         }
     }
@@ -235,7 +284,7 @@ struct Thumbnail: View {
             if let image {
                 Image(decorative:image,scale:1).resizable().scaledToFit()
             } else {
-                Image(systemName:CheckedRead.isPicture(item.path) ? "photo.fill" : "doc.fill")
+                Image(systemName:ClutterType.classify(item.path).symbol)
                     .resizable().scaledToFit().foregroundStyle(.cyan.gradient).padding(size*0.15)
             }
         }.frame(maxWidth:size,maxHeight:size).aspectRatio(1,contentMode:.fit)

@@ -2,7 +2,6 @@ import SwiftUI
 import ServiceManagement
 
 struct BrowserPane: View {
-    @Environment(\.accessibilityReduceMotion) var reduce
     @EnvironmentObject var store: Store
     var body: some View {
         VStack(spacing:0) {
@@ -17,7 +16,7 @@ struct BrowserPane: View {
                 if store.report == nil || (store.page == .files && !store.folderIsCurrent) {
                     start
                 } else if [.cleanup,.apps,.files].contains(store.page) {
-                    DeferredContent { Manager().id(store.page) }.id(store.page)
+                    DeferredContent { Manager() }.id(store.page)
                 } else {
                     Results()
                 }
@@ -59,7 +58,7 @@ struct BrowserPane: View {
                     .help("Rescan all enabled areas. A completed scan clears selections.")
             }
         }.padding(.horizontal,22).padding(.vertical,20)
-            .modifier(Reveal(motion:store.animations && !reduce)).id(store.page)
+            .id(store.page)
     }
     var folderBar: some View {
         VStack(alignment:.leading,spacing:10) {
@@ -69,7 +68,7 @@ struct BrowserPane: View {
                     .textSelection(.enabled).help(store.criteria.folder ?? "Choose a folder inside your home")
                 Spacer()
                 if store.criteria.folder != nil {
-                    Button("Remove") { store.criteria.folder = nil; store.reset() }
+                    Button("Clear folder") { store.criteria.folder = nil }
                         .help("Remove this folder from scan scope and clear selections")
                 }
             }
@@ -83,8 +82,7 @@ struct BrowserPane: View {
                 }.frame(width:197)
                 Spacer()
                 Text(store.criteria.compare ? "Comparison on" : "Comparison off").font(.caption).foregroundStyle(.secondary)
-            }.onChange(of:store.criteria.megabytes) { _,_ in store.invalidatePersonal() }
-                .onChange(of:store.criteria.days) { _,_ in store.invalidatePersonal() }
+            }
         }.padding(.vertical,14).padding(.horizontal,23).background(Color.berry.opacity(0.035))
     }
 
@@ -137,37 +135,67 @@ struct BrowserPane: View {
         }.padding(24).frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading)
     }
     var exclusions: some View {
-        VStack(alignment:.leading,spacing:15) {
-            HStack {
-                Button("Scan Settings…") { store.panel = .settings }
-                Button("How It Works") { store.panel = .help }
-                Button("Login Items") { store.page = .login }
-                Spacer()
-                Button("Start Over") { store.startOver = true }.disabled(store.report == nil)
-            }
-            Text("Excluded paths stay out of results and selections until you allow them or quit LumaSweep. Scans still check their metadata.")
-                .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
-            if store.selection.exclusions.isEmpty { Text("No excluded items.") }
-            ScrollView {
-                LazyVStack(spacing:12) {
-                    ForEach(store.selection.exclusions.sorted(),id:\.self) { path in
-                        HStack { Text(path).textSelection(.enabled); Spacer(); Button("Allow") { store.selection.allow(path) } }
-                        Divider()
-                    }
+        ProtectedPathsView()
+    }
+}
+
+struct ResultSearch: View {
+    let title: String
+    @Binding var text: String
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(spacing:6) {
+            Button { focused = true } label: {
+                Image(systemName:"magnifyingglass").foregroundStyle(focused ? Color.berry : Color.secondary)
+            }.buttonStyle(.plain).keyboardShortcut("f", modifiers:.command)
+                .accessibilityLabel("Focus search").help("Find (⌘F)")
+            TextField(title,text:$text).textFieldStyle(.plain).focused($focused)
+                .onExitCommand {
+                    if text.isEmpty { focused = false } else { text = "" }
                 }
+            if !text.isEmpty {
+                Button { text = ""; focused = true } label: {
+                    Image(systemName:"xmark.circle.fill").foregroundStyle(.secondary)
+                }.buttonStyle(.plain).accessibilityLabel("Clear search")
             }
-        }.padding(24).frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading)
+        }
+        .padding(.horizontal,8).frame(height:27)
+        .background(.white.opacity(0.8), in:RoundedRectangle(cornerRadius:7))
+        .overlay(RoundedRectangle(cornerRadius:7)
+            .stroke(focused ? Color.berry : Color.ink.opacity(0.16), lineWidth:focused ? 1.3 : 0.8)
+            .allowsHitTesting(false))
     }
 }
 
 struct Results: View {
     var scope: Kind? = nil
+    var largeOrOldOnly = false
     @EnvironmentObject var store: Store
+    @State private var type = ClutterType.all
+
+    private var showsTypes: Bool { largeOrOldOnly || scope?.largeOrOld == true }
+    private var request: FileQuery {
+        var query = store.query(scope)
+        query.largeOrOldOnly = largeOrOldOnly
+        query.fileType = showsTypes ? type : .all
+        return query
+    }
     var body: some View {
         VStack(spacing:0) {
             HStack(spacing:12) {
-                TextField("Search paths", text:$store.search).textFieldStyle(.roundedBorder)
-                if store.page.kinds.count > 1 && scope == nil {
+                ResultSearch(title:"Search paths", text:$store.search)
+                if showsTypes {
+                    Picker("File type", selection:Binding(get:{ type }, set:{ value in
+                        type = value
+                        store.pageIndex = 0
+                    })) {
+                        ForEach(ClutterType.allCases, id:\.self) { category in
+                            Label(category.rawValue, systemImage:category.symbol).tag(category)
+                        }
+                    }.labelsHidden().frame(width:137)
+                        .help("Filter by filename extension. Unknown formats appear in Other.")
+                } else if store.page.kinds.count > 1 && scope == nil {
                     Picker("Category",selection:$store.filter) {
                         Text("All categories").tag(nil as Kind?)
                         ForEach(store.page.kinds) { Text($0.rawValue).tag(Optional($0)) }
@@ -178,7 +206,7 @@ struct Results: View {
                 }.frame(width:145)
             }.padding(.horizontal,22).padding(.top,14)
             if let catalog = store.catalog {
-                let query = store.query(scope)
+                let query = request
                 let excluded = store.selection.exclusions
                 let key = QueryKey(id:catalog.id,exclusions:excluded.isEmpty ? 0 : store.selection.exclusionVersion,query:query)
                 QueryPane(key:key,instant:key.instant ? catalog.base(query) : nil,fetch:{
@@ -197,6 +225,11 @@ struct Results: View {
         return VStack(spacing:0) {
             HStack(spacing:8) {
                 Text(countLabel(matches.count,"match","matches")).font(.system(size:12,weight:.medium))
+                if showsTypes {
+                    Text("·").foregroundStyle(.secondary)
+                    Text(bytes(result.size)).font(.system(size:12,weight:.medium)).monospacedDigit()
+                        .foregroundStyle(.secondary).help("Logical size of all matching files, including protected references.")
+                }
                 if store.page == .cleanup, scope?.routine == true {
                     FolderPicker(groups:result.folders)
                 }
@@ -205,15 +238,29 @@ struct Results: View {
                 }
                 Spacer()
                 if pageCount > 1 {
-                    Button { store.pageIndex = page - 1 } label: { Image(systemName:"chevron.left") }.disabled(page == 0)
-                    Text("Page \(page + 1) of \(pageCount)").monospacedDigit()
-                    Button { store.pageIndex = page + 1 } label: { Image(systemName:"chevron.right") }.disabled(page + 1 >= pageCount)
+                    Button { store.pageIndex = page - 1 } label: { Image(systemName:"chevron.left") }
+                        .disabled(page == 0).accessibilityLabel("Previous page")
+                    Text("\(page + 1) / \(pageCount)").monospacedDigit().font(.caption)
+                    Button { store.pageIndex = page + 1 } label: { Image(systemName:"chevron.right") }
+                        .disabled(page + 1 >= pageCount).accessibilityLabel("Next page")
                 }
             }.frame(height:38).padding(.horizontal,22)
             Divider()
             if matches.isEmpty {
-                Text("No matches in this view. Check filters, exclusions and scan issues.")
-                    .foregroundStyle(.secondary).frame(maxWidth:.infinity,maxHeight:.infinity)
+                VStack(spacing:9) {
+                    Image(systemName:"magnifyingglass").font(.title2).foregroundStyle(.secondary)
+                    Text("No matching files").font(.headline)
+                    if !store.search.isEmpty || store.group != nil || (showsTypes && type != .all) {
+                        Button("Clear filters") {
+                            store.search = ""
+                            store.group = nil
+                            type = .all
+                        }
+                    } else {
+                        Text("Check other categories, exclusions and scan issues.").foregroundStyle(.secondary)
+                    }
+                }.multilineTextAlignment(.center).padding(.horizontal,15)
+                    .frame(maxWidth:.infinity,maxHeight:.infinity)
             } else {
                 DeferredContent {
                     ScrollView {
@@ -223,7 +270,7 @@ struct Results: View {
                             }
                         }
                     }
-                }.id("\(store.page.rawValue)-\(page)-\(store.search)-\(store.filter?.rawValue ?? "")-\(store.order.rawValue)-\(store.group ?? "")")
+                }.id("\(store.page.rawValue)-\(page)-\(store.search)-\(store.filter?.rawValue ?? "")-\(store.order.rawValue)-\(store.group ?? "")-\(type.rawValue)")
             }
         }
     }
@@ -282,7 +329,7 @@ private struct FolderChoice: View {
                 .contentShape(Rectangle())
         }.buttonStyle(.plain).help(folder.key)
             .onHover { hovered = $0 }
-            .onDisappear { hovered = false }
+            .onDisappear { if hovered { hovered = false } }
     }
 }
 
@@ -312,6 +359,13 @@ private struct FileDetails: View, Equatable {
     let chosen: Bool
     @State private var expanded = false
     @State private var menuOpen = false
+    @State private var hovered = false
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    private var motion: Bool { store.animations && !reduce }
+    private var icon: String {
+        if item.kind.largeOrOld { return ClutterType.classify(item.path).symbol }
+        return item.kind.symbol
+    }
     nonisolated static func == (lhs:Self,rhs:Self) -> Bool {
         lhs.chosen == rhs.chosen && lhs.item == rhs.item
     }
@@ -331,13 +385,13 @@ private struct FileDetails: View, Equatable {
             }
             VStack(alignment:.leading,spacing:5) {
                 HStack(alignment:.firstTextBaseline) {
-                    Image(systemName:item.kind.symbol).foregroundStyle(Color.berry)
+                    Image(systemName:icon).foregroundStyle(Color.berry)
                     Text(item.name).bold().lineLimit(1).truncationMode(.middle).help(item.name)
                     Spacer()
                     Text(item.kind.rawValue).font(.system(size:11,weight:.medium)).fixedSize().foregroundStyle(Color.berry)
                     Text(bytes(item.size)).fontWeight(.semibold).monospacedDigit().frame(minWidth:82,alignment:.trailing)
                 }
-                Button { expanded.toggle() } label: {
+                Button { withAnimation(motion ? .easeOut(duration:0.14) : nil) { expanded.toggle() } } label: {
                     HStack(alignment:.firstTextBaseline,spacing:4) {
                         Image(systemName:expanded ? "chevron.down" : "chevron.right").font(.caption2)
                         Text(item.path).lineLimit(expanded ? nil : 1).truncationMode(.middle)
@@ -352,24 +406,40 @@ private struct FileDetails: View, Equatable {
             }
             Button { menuOpen = true } label: {
                 Image(systemName:"ellipsis.circle").foregroundStyle(Color.berry).font(.system(size:15))
+                    .frame(width:21,height:21)
+                    .scaleEffect(hovered && motion ? 1.1 : 1)
+                    .animation(motion ? .easeOut(duration:0.14) : nil, value:hovered)
             }.buttonStyle(.plain).help("Finder, copy path or exclude")
+                .accessibilityLabel("Actions for \(item.name)")
                 .popover(isPresented:$menuOpen) {
-                    VStack(alignment:.leading,spacing:10) {
-                        Button("Show in Finder") { menuOpen = false; store.reveal(item.path) }
-                        Button("Copy Path") {
-                            menuOpen = false
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(item.path, forType:.string)
-                        }
-                        Divider()
-                        Button("Exclude for This Session") {
-                            menuOpen = false
-                            store.selection.exclude(item)
-                        }
-                    }.buttonStyle(.plain).padding(13).frame(width:202,alignment:.leading)
+                    VStack(alignment:.leading,spacing:10) { actions }
+                        .buttonStyle(.plain).padding(13).frame(width:220,alignment:.leading)
                 }
         }.padding(.horizontal,20).padding(.vertical,13)
-            .background(chosen ? Color.berry.opacity(0.065) : Color.clear)
+            .background(Color.berry.opacity(chosen ? 0.065 : (hovered ? 0.035 : 0))
+                .animation(motion ? .easeOut(duration:0.12) : nil, value:hovered))
+            .contentShape(Rectangle())
+            .onHover { hovered = $0 }
+            .onDisappear { if hovered { hovered = false } }
+            .contextMenu { actions }
+    }
+
+    @ViewBuilder private var actions: some View {
+        Button("Show in Finder") { menuOpen = false; store.reveal(item.path) }
+        Button("Copy Path") {
+            menuOpen = false
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(item.path, forType:.string)
+        }
+        Divider()
+        Button("Exclude for This Session") {
+            menuOpen = false
+            store.selection.exclude(item)
+        }
+        Button("Always Exclude This Path") {
+            menuOpen = false
+            store.rememberExclusion(item)
+        }.help("Save this exact path in local settings until you allow it again.")
     }
 }
 

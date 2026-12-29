@@ -1,0 +1,28 @@
+# Release history
+
+Each release has a versioned Git tag and a [GitHub release](https://github.com/WahabAfridi789/LumaSweep/releases) with installation notes. GitHub links the changes to their merged pull requests.
+
+## 3.4.0 · 2026-12-29
+
+### Explore and review
+
+- Start from a storage dial, choose Quick or Deep and open a folder map or a personal file review.
+- Switch between bubbles and an area-proportional treemap of the current page. Jump back to an enclosing folder without losing earlier searches.
+- Inspect the cleanup breakdown by pointing at a category and compare up to eight scans in the current session. Partial results carry a warning.
+- Filter large and old files together by type, search with Command-F and save exact exclusions across launches when desired.
+- Adjust effect volume, preview a cue and optionally enable a soft navigation click. Use Command-1 through Command-8 to switch sections.
+
+### Accuracy and safety
+
+- Keep verified matches separate from ordinary review slots. Resolve repeated paths consistently and count hard links once in protected folder measurements.
+- Recheck image similarity before Trash, recognize more project and backup patterns, and keep compressed documents out of routine cache cleanup.
+- Invalidate selections immediately when scan thresholds change. Keep excluded reference files visible as locked context without loading previews.
+- Check releases and pull requests on macOS and verify the extracted archive before distribution.
+
+[Changes from 3.3.0](https://github.com/WahabAfridi789/LumaSweep/compare/v3.3.0...v3.4.0)
+
+## 3.3.0 · 2026-12-27
+
+First public release with interactive Space Lens bubbles, dedicated read-only home maps, cleanup review, duplicate and similar image discovery, and a native SwiftUI gallery.
+
+[Release and source](https://github.com/WahabAfridi789/LumaSweep/releases/tag/v3.3.0)

@@ -25,7 +25,7 @@ struct SheetView: View {
             switch which {
             case .confirm: confirm
             case .receipt: receipt
-            case .settings: PreferencesPane()
+            case .settings: ScrollView { PreferencesPane().padding(.trailing, 8) }
             case .errors: warnings
             default: help
             }
@@ -168,9 +168,9 @@ struct SheetView: View {
             Text("How LumaSweep works").font(.title.bold())
             ScrollView {
                 VStack(alignment:.leading,spacing:16) {
-                    note("Local, read-only scans","Smart Care checks caches, logs, app data and startup entries. Deep scanning inventories system folders, Xcode data, localizations and backups, and reads eligible property lists. No file contents are uploaded. Results, exclusions and activity stay in memory for this session.")
+                    note("Local, read-only scans","Smart Care checks caches, logs, app data and startup entries. Deep scanning inventories system folders, Xcode data, localizations and backups, and reads eligible property lists. No file contents are uploaded. Results and activity stay in memory. Only paths you explicitly save as exclusions persist on this Mac.")
                     note("Personal files are opt-in","Choose a local folder inside your home to include large files, older files and installers. Comparison reads files and decodes images locally. Disable it in settings for metadata only in the chosen folder. Age is based on last modification. Skip synced folders as other devices may reflect changes. Changing the folder or thresholds clears selections.")
-                    note("Check the details","Click a path to expand it. Use the … menu to reveal a file in Finder or exclude it for this session. Only routine results support page selection. Unmatched app preferences and startup files are review-only.")
+                    note("Check the details","Click a path to expand it. Use the … menu to reveal a file in Finder or exclude a path for one session or across launches. Manage paths in My Tools. Only routine results support page selection. Unmatched app preferences and startup files are review-only.")
                     note("Some files are skipped","macOS protects some folders. Decline any prompt you don’t need. System files, app bundles, backups and configuration files cannot be moved. Project detection relies on recognized markers and cannot identify every project. Third-party sync folders cannot always be detected.")
                     note("Before you confirm","Quit affected apps and check backups. Only individual files go to Trash. If the move fails, there is no delete fallback. Restore in Finder with Put Back where available. APFS clones, snapshots and open files can reduce the space you actually recover.")
                     note("Space Lens","Home Folder includes hidden files, packages and Library. On disk counts allocated blocks, while logical size sums file lengths. Shared blocks may count more than once. Links are never followed. Open Partial Map to check access gaps.")

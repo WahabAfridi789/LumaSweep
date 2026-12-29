@@ -5,10 +5,10 @@ import SwiftUI
 @MainActor
 final class LensHover: ObservableObject {
     enum Target: Equatable {
-        case row(String), bubble(String)
+        case row(String), bubble(String), tile(String)
         var path: String {
             switch self {
-            case .row(let path), .bubble(let path): return path
+            case .row(let path), .bubble(let path), .tile(let path): return path
             }
         }
     }
@@ -21,6 +21,10 @@ final class LensHover: ObservableObject {
     func row(_ path: String, inside: Bool) {
         if inside { set(.row(path)) }
         else if target == .row(path) { set(nil) }
+    }
+    func tile(_ path: String, inside: Bool) {
+        if inside { set(.tile(path)) }
+        else if target == .tile(path) { set(nil) }
     }
     func track(_ point: CGPoint?, frames: [PackedBubble], nodes: [SpaceNode]) {
         if let point, let index = frames.firstIndex(where: { $0.contains(point) }), nodes.indices.contains(index) {
@@ -60,6 +64,12 @@ struct LensHistory {
     private var future: [Location] = []
     var canGoBack: Bool { !past.isEmpty }
     var canGoForward: Bool { !future.isEmpty }
+    var ancestors: [Location] { past }
+
+    mutating func jump(to index: Int) {
+        guard past.indices.contains(index) else { return }
+        while past.count > index { back() }
+    }
 
     mutating func enter(_ folder: SpaceNode) {
         past.append(current)

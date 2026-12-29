@@ -4,15 +4,27 @@
 
 LumaSweep is a native SwiftUI app for macOS 14 and later. It maps folders down to hidden files, compares possible duplicates on your Mac, and keeps cleanup separate from exploration. There’s no account, telemetry, background service, or package download.
 
-![Space Lens showing the Projects folder highlighted in both the list and bubble map, with its size on disk and share of the folder](Docs/Images/space-lens.jpg)
+![Smart Care showing the measured capacity, scan depth, folder scope and review options](Docs/Images/welcome.jpg)
 
-[Releases](https://github.com/WahabAfridi789/LumaSweep/releases) · [Build from source](#build-from-source) · [User guide](Docs/Guide.md) · [Report an issue](https://github.com/WahabAfridi789/LumaSweep/issues)
+[Download the latest release](https://github.com/WahabAfridi789/LumaSweep/releases/latest) · [Release history](CHANGELOG.md) · [Build from source](#build-from-source) · [User guide](Docs/Guide.md) · [Report an issue](https://github.com/WahabAfridi789/LumaSweep/issues)
+
+## Find out what changed
+
+Start a **Quick** or **Deep** scan. Point at a cleanup category to see how much it contributes, or click it to review the individual files. **Compare scans** tracks up to eight scans with the same options and exclusions during this session. A lower junk total can reflect changed files or access, so check the volume’s free space separately.
+
+Use **Command-1** through **Command-8** to switch sections in sidebar order. In Settings, adjust the volume, try a sound, enable navigation clicks or switch off animations. Short sound effects are synthesized locally. Reduce Motion also disables animated movement.
 
 ## Start with a map
 
+| Bubbles | Treemap |
+| --- | --- |
+| ![Space Lens with the same folder highlighted in the list and map](Docs/Images/space-lens.jpg) | ![Treemap of a sample home folder with Pictures highlighted](Docs/Images/treemap.jpg) |
+| Follow a folder from the list into the map. | Compare the area of each folder on the current page. |
+
+
 1. Choose **Space Lens → Home Folder → Scan**, or pick a folder inside your home. This scan reads names and storage metadata. It includes hidden folders, Library, projects, app packages and backups that macOS lets it inspect.
-2. Hover over a bubble or a list row. The same folder lights up in both views, the folder opens slightly, and a label shows its name and size. The percentage appears when both totals are complete. Reduce Motion keeps the information visible without the animation.
-3. Click a folder to go deeper. Search the current level, page through groups of 14, and use Back or Forward to restore your place. Right-click to copy a path or show an item in Finder.
+2. Hover over a bubble, a tile or a list row. The same folder lights up in both views, the folder opens slightly, and a label shows its name and size. The percentage appears when both totals are complete. Reduce Motion keeps the information visible without the animation.
+3. Click a folder to go deeper. Search the current level, page through groups of 14, and use **⌘[** or **⌘]** to restore your place. Use the enclosing-folder menu to jump up several levels. Tiles divide the current page by measured bytes. Entries with zero, unknown or already-counted sizes stay in the list. Right-click to copy a path or show an item in Finder.
 4. Open **Partial Map** to search reported issues by path or reason. A blocked folder can hide an entire subtree. Only grant access you intend, then rescan. The dedicated folder map has no cleanup controls.
 
 ### What the numbers mean
@@ -33,13 +45,20 @@ The map stays on the selected volume and avoids downloading cloud placeholders. 
 | Smart Care | Cleanup |
 | --- | --- |
 | ![Smart Care with disk usage, junk estimate, leftovers, personal files and startup items](Docs/Images/smart-care.jpg) | ![Cleanup Manager with selected cache files, full paths, reasons, sizes and the selection estimate](Docs/Images/cleanup.jpg) |
-| Scan once for a storage summary and open any category to inspect it. | Filter by category, folder or path. Exclude individual items for the session or review a selection across modules. |
+| Scan once for a storage summary and open any category to inspect it. | Filter by category, folder or path. Save an exact exclusion locally or exclude it just for this session. |
 
 **Cleanup** finds aging user caches, temporary files, logs and eligible generated Xcode artifacts. Deep inspection also inventories shared caches, backups, archives, language resources and potential app leftovers. Protected results stay locked.
 
 **My Clutter** looks for large or old files, installers, duplicate data and visually similar images in a subfolder you choose. Exact matches are checked byte for byte. Similarity is a suggestion. A reference stays locked in each group, and personal files require individual selection and extra approval.
 
-![Duplicate review with a protected reference and a second copy selected for review](Docs/Images/duplicates.jpg)
+| Large & Old Files | Duplicates |
+| --- | --- |
+| ![Combined large and old file results with a file type filter](Docs/Images/large-files.jpg) | ![Duplicate review with a protected reference and a second copy selected for review](Docs/Images/duplicates.jpg) |
+| Filter by file extension or press **⌘F** to search paths. | Click each copy to compare it with the locked reference. |
+
+**My Tools** lists exclusions. Use **Always Exclude This Path** to remember an exact result path in local preferences. Switch back to **Session only** or choose **Allow** at any time. Excluded paths can still be measured and compared. Allowing an item never selects it.
+
+![Searching and managing saved and session exclusions](Docs/Images/exclusions.jpg)
 
 **Performance** lists user LaunchAgents and can request registration of LumaSweep itself at login. Use System Settings for other apps’ login items. **My Activity** shows the session’s operations and the last cleanup receipt.
 
@@ -76,11 +95,16 @@ open dist/LumaSweep.app
 
 The build script draws the app icon from Swift source, packages the app and signs it locally. Move an existing app out of `dist` before rebuilding. To edit in Xcode, open `Package.swift`. The build targets the current architecture. Testing covered Apple silicon. Intel builds remain unverified.
 
+## Following development
+
+[Pull requests](https://github.com/WahabAfridi789/LumaSweep/pulls?q=is%3Apr) track changes. The [macOS workflow](https://github.com/WahabAfridi789/LumaSweep/actions/workflows/macos.yml) tests PRs and version tags, builds a signed archive and verifies the extracted app. See [Releasing](Docs/Releasing.md) for versioning, checksums and publishing.
+
 ## Inside the project
 
 | Area | Code |
 | --- | --- |
-| Read-only storage map | [StorageMap](Sources/LumaSweep/StorageMap.swift) walks directories using file descriptors and stores compact child ranges. [SpaceLens](Sources/LumaSweep/SpaceLens.swift) renders one page at a time. [LensInteraction](Sources/LumaSweep/LensInteraction.swift) handles hit testing and history. |
+| Read-only storage map | [StorageMap](Sources/LumaSweep/StorageMap.swift) walks directories using file descriptors and stores compact child ranges. [SpaceLens](Sources/LumaSweep/SpaceLens.swift) renders one page at a time. [LensInteraction](Sources/LumaSweep/LensInteraction.swift) handles hit testing and history. [Treemap](Sources/LumaSweep/Treemap.swift) partitions the current page by size. |
+| Experience | [HomeStart](Sources/LumaSweep/HomeStart.swift) and [Dashboard](Sources/LumaSweep/Dashboard.swift) present disk usage and [scan comparisons](Sources/LumaSweep/ScanComparison.swift). [Feedback](Sources/LumaSweep/Feedback.swift) generates and plays short UI effects. |
 | Discovery | [Scanner](Sources/LumaSweep/Scanner.swift), [Inventory](Sources/LumaSweep/Inventory.swift) and [Matching](Sources/LumaSweep/Matching.swift) produce reports. [Catalog](Sources/LumaSweep/Catalog.swift) indexes them for browsing and filtering. |
 | Change control | [Policy](Sources/LumaSweep/Policy.swift) defines eligibility. [Cleanup](Sources/LumaSweep/Cleanup.swift) validates the confirmed plan and uses an injectable Trash service. |
 | Responsiveness | [Store](Sources/LumaSweep/Store.swift) coordinates cancellation and results. Search and scanning run away from the UI. Hover reuses packed geometry and updates only the affected highlights and details. |

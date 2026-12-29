@@ -5,7 +5,7 @@ struct QueryKey: Equatable {
     let exclusions: UInt64
     let query: FileQuery
     var instant: Bool {
-        exclusions == 0 && query.folder == nil && query.text.isEmpty && query.order == .size
+        exclusions == 0 && !query.filtersType && query.folder == nil && query.text.isEmpty && query.order == .size
     }
 }
 

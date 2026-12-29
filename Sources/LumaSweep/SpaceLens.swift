@@ -63,6 +63,7 @@ struct SpaceLens: View {
     @EnvironmentObject var store: Store
     @Environment(\.accessibilityReduceMotion) var reduce
     var hover: LensHover { store.lensHover }
+    @AppStorage("lensLayout") private var layout: LensLayout = .bubbles
     @State private var history = LensHistory()
     @State private var focused: String?
     var motion: Bool { store.animations && !reduce }
@@ -71,8 +72,8 @@ struct SpaceLens: View {
     @State private var filtered: (MapSearch,[Int])?
     @StateObject private var packing = BubbleLayout()
     var index: SpaceIndex { store.lensCatalog?.report.space ?? SpaceIndex() }
-    var current: SpaceNode {
-        if let last = history.current.folder { return last }
+    var current: SpaceNode { history.current.folder ?? mapRoot }
+    var mapRoot: SpaceNode {
         if let storage = index.storage {
             if store.mappingFolder, let folder = storage.child(0,of:storage.root) { return folder }
             return storage.root
@@ -111,9 +112,9 @@ struct SpaceLens: View {
                 Button("View Scan Issues") { store.panel = .errors }
             }
             Button("Copy Path") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(node.path,forType:.string) }
-            if let file = store.lensCatalog?.entry(node.path) {
+            if !store.mappingFolder, let file = store.lensCatalog?.entry(node.path) {
                 if store.selection.exclusions.contains(file.path) {
-                    Button("Allow Again") { store.selection.allow(file.path) }
+                    Button("Allow Again") { store.allowPath(node.path) }
                 } else {
                     if file.selectable {
                         Button(picks.value.selected.contains(file.path) ? "Deselect" : "Select for Review") {
@@ -121,6 +122,8 @@ struct SpaceLens: View {
                         }
                     }
                     Button("Exclude for This Session") { store.selection.exclude(file) }
+                    Button("Always Exclude This Path") { store.rememberExclusion(file) }
+                        .help("Save this exact path in local settings until you allow it again.")
                 }
             }
         }
@@ -213,46 +216,23 @@ struct SpaceLens: View {
                 }.padding(15).frame(width:310)
                     .background(.white.opacity(0.092),in:RoundedRectangle(cornerRadius:15))
                 VStack(spacing:9) {
-                    HStack {
-                        Button { history.back(); clear() } label: { Image(systemName:"chevron.left") }.disabled(!history.canGoBack).help("Back")
-                        Button { history.forward(); clear() } label: { Image(systemName:"chevron.right") }.disabled(!history.canGoForward).help("Forward")
-                        Button { history = LensHistory(); clear() } label: { Image(systemName:"house.fill") }.help(store.mappingFolder ? "Return to mapped folder" : "All scanned locations")
-                        Text(root.isEmpty ? name("") : root).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
-                        Spacer()
+                    mapToolbar
+                    Group {
+                        if searching {
+                            ProgressView().controlSize(.small).frame(maxWidth:.infinity,maxHeight:.infinity)
+                        } else if visible.isEmpty {
+                            Text(index.needsRemap ? "Storage changed. Rescan to refresh the map." :
+                                    (query.isEmpty ? "No entries here." : "No matching entries in this folder."))
+                                .foregroundStyle(.secondary).frame(maxWidth:.infinity,maxHeight:.infinity)
+                        } else if layout == .treemap {
+                            TreemapCanvas(nodes: visible, parent: parent, focused: focused, hover: hover, motion: motion,
+                                          activate: enter) { actions($0) }
+                        } else {
+                            bubbles(visible, parent: parent)
+                        }
                     }
-                    GeometryReader { g in
-                        let positions = packing.positions(visible,in:g.size)
-                        ZStack {
-                            if searching { ProgressView().controlSize(.small) }
-                            else if visible.isEmpty { Text(index.needsRemap ? "Storage changed. Rescan to refresh the map." : (query.isEmpty ? "No entries here." : "No matching entries in this folder.")).foregroundStyle(.secondary) }
-                            ForEach(Array(visible.enumerated()), id:\.element.path) { i, node in
-                                let bubble = positions[i]
-                                LensHighlight(hover:hover, path:node.path, focused:focused) { active in
-                                    Bubble(node:node,diameter:bubble.radius*2,active:active,
-                                           motion:motion) { enter(node) }
-                                }
-                                .contextMenu { actions(node) }
-                                .position(bubble.point)
-                            }
-                            LensPointer(hover:hover) { highlight in
-                                if let highlight, let i = visible.firstIndex(where: { $0.path == highlight }) {
-                                    let frame = positions[i].previewFrame(in:g.size)
-                                    LensPreview(node:visible[i],total:parent.flags.contains(.partial) ? 0 : parent.size)
-                                        .frame(width:frame.width,height:frame.height)
-                                        .position(x:frame.midX, y:frame.midY)
-                                        .transition(.opacity.animation(motion ? .easeOut(duration:0.12) : nil))
-                                }
-                            }.allowsHitTesting(false).zIndex(2)
-                        }.frame(width:g.size.width,height:g.size.height)
-                            .contentShape(Rectangle())
-                            .onContinuousHover { phase in
-                                switch phase {
-                                case .active(let point): hover.track(point, frames:positions, nodes:visible)
-                                case .ended: hover.track(nil, frames:positions, nodes:visible)
-                                }
-                            }
-                            .modifier(Reveal(motion:store.animations && !reduce)).id("\(root)-\(start)")
-                    }
+                    .modifier(Reveal(motion:motion))
+                    .id("\(layout.rawValue)-\(root)-\(start)")
                     if count > 14 {
                         HStack {
                             Button("Previous") { turnPage(to:max(0,start-14)) }.disabled(start == 0)
@@ -280,9 +260,82 @@ struct SpaceLens: View {
             .onDisappear { hover.set(nil) }
     }
 
+    private var mapToolbar: some View {
+        HStack(spacing: 7) {
+            Button { history.back(); clear() } label: { Image(systemName: "chevron.left") }
+                .disabled(!history.canGoBack).help("Back (⌘[)").accessibilityLabel("Back")
+                .keyboardShortcut("[", modifiers: .command)
+            Button { history.forward(); clear() } label: { Image(systemName: "chevron.right") }
+                .disabled(!history.canGoForward).help("Forward (⌘])").accessibilityLabel("Forward")
+                .keyboardShortcut("]", modifiers: .command)
+            Button { history = LensHistory(); clear() } label: { Image(systemName: "house.fill") }
+                .help(store.mappingFolder ? "Return to mapped folder" : "All scanned locations")
+                .accessibilityLabel("Return to map root")
+            if history.canGoBack {
+                Menu {
+                    ForEach(history.ancestors.indices.reversed(), id: \.self) { i in
+                        let path = history.ancestors[i].folder?.path ?? mapRoot.path
+                        Button {
+                            history.jump(to: i)
+                            clear()
+                        } label: {
+                            Label(path.isEmpty ? name("") : path, systemImage: i == 0 ? "house" : "folder")
+                        }
+                    }
+                } label: { Image(systemName: "ellipsis") }
+                .menuStyle(.borderlessButton).fixedSize()
+                .help("Jump to an enclosing folder").accessibilityLabel("Enclosing folders")
+            }
+            Text(root.isEmpty ? name("") : root)
+                .lineLimit(1).truncationMode(.middle).textSelection(.enabled).help(root)
+            Spacer(minLength: 3)
+            Picker("Map layout", selection: $layout) {
+                ForEach(LensLayout.allCases, id: \.rawValue) { item in
+                    Text(item.title).tag(item)
+                }
+            }
+            .labelsHidden().pickerStyle(.segmented).fixedSize()
+            .onChange(of: layout) { _, _ in hover.set(nil) }
+        }
+        .controlSize(.regular)
+    }
+
+    private func bubbles(_ visible: [SpaceNode], parent: SpaceNode) -> some View {
+        GeometryReader { g in
+            let positions = packing.positions(visible,in:g.size)
+            ZStack {
+                ForEach(Array(visible.enumerated()), id:\.element.path) { i, node in
+                    let bubble = positions[i]
+                    LensHighlight(hover:hover, path:node.path, focused:focused) { active in
+                        Bubble(node:node,diameter:bubble.radius*2,active:active,
+                               motion:motion) { enter(node) }
+                    }
+                    .contextMenu { actions(node) }
+                    .position(bubble.point)
+                }
+                LensPointer(hover:hover) { highlight in
+                    if let highlight, let i = visible.firstIndex(where: { $0.path == highlight }) {
+                        let frame = positions[i].previewFrame(in:g.size)
+                        LensPreview(node:visible[i],total:parent.flags.contains(.partial) ? 0 : parent.size)
+                            .frame(width:frame.width,height:frame.height)
+                            .position(x:frame.midX, y:frame.midY)
+                            .transition(.opacity.animation(motion ? .easeOut(duration:0.12) : nil))
+                    }
+                }.allowsHitTesting(false).zIndex(2)
+            }.frame(width:g.size.width,height:g.size.height)
+                .contentShape(Rectangle())
+                .onContinuousHover { phase in
+                    switch phase {
+                    case .active(let point): hover.track(point, frames:positions, nodes:visible)
+                    case .ended: hover.track(nil, frames:positions, nodes:visible)
+                    }
+                }
+        }
+    }
+
     @ViewBuilder func detail(_ focus: SpaceNode?) -> some View {
         if let node = focus {
-            let file = store.lensCatalog?.entry(node.path)
+            let file = store.mappingFolder ? nil : store.lensCatalog?.entry(node.path)
             VStack(alignment:.leading,spacing:4) {
                 HStack {
                     Text(node.measurement(category:file?.kind.rawValue)).bold().lineLimit(2)
@@ -296,12 +349,24 @@ struct SpaceLens: View {
                         Text("Right-click for actions").font(.caption).foregroundStyle(.secondary).fixedSize()
                     }
                 }
-                Text(node.path).lineLimit(2).truncationMode(.middle).textSelection(.enabled).font(.caption)
+                // Avoid creating and updating a selectable text host for every
+                // pointer event. Click a file to keep its path selectable.
+                if focused == node.path {
+                    Text(node.path).lineLimit(2).truncationMode(.middle).textSelection(.enabled).font(.caption)
+                } else {
+                    Text(node.path).lineLimit(2).truncationMode(.middle).font(.caption)
+                }
                 Text(file?.reason ?? node.storageNote ?? (node.directory ? (index.children[node.path]?.isEmpty == false ? "Open this folder to explore its contents." : "Summarized folder. Show in Finder for details.") : "This item is for storage review only."))
                     .foregroundStyle(.secondary).font(.caption).lineLimit(2)
             }
         } else {
-            Text(index.storage != nil ? "Sizes show space on disk, including hidden items. Hover for logical bytes. Right-click for actions. Small bubbles have a minimum size. ≥ marks partial totals." : "This overview shows logical sizes for cleanup locations only. Choose Home Folder and scan for a full disk usage map including hidden items.")
+            let scope = index.storage != nil
+                ? "Sizes include hidden items. ≥ marks partial totals."
+                : "This overview covers cleanup locations. Scan Home Folder for a full map."
+            let guidance = layout == .treemap
+                ? "Tile area compares measured sizes on this page. Use the list for tiny or unmeasured items."
+                : "Hover to inspect or right-click for actions. Small bubbles have a minimum size."
+            Text(scope + " " + guidance)
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
         }
     }
@@ -309,13 +374,13 @@ struct SpaceLens: View {
 
 // Keep the catalog, search and packing outside the pointer update path.
 // Only the preview and details need every new path.
-private struct LensPointer<Content: View>: View {
+struct LensPointer<Content: View>: View {
     @ObservedObject var hover: LensHover
     @ViewBuilder let content: (String?) -> Content
     var body: some View { content(hover.path) }
 }
 
-private struct LensHighlight<Content: View>: View {
+struct LensHighlight<Content: View>: View {
     let hover: LensHover
     let path: String
     let focused: String?

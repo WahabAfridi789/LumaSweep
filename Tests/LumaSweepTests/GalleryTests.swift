@@ -23,13 +23,22 @@ final class GalleryTests: XCTestCase {
         _ = NSApplication.shared
         let store = Store(layout: layout, loginHooks: LoginHooks(status: { .notRegistered }, change: { _ in XCTFail() }))
         let previous = UserDefaults.standard.object(forKey: "motion")
-        defer { UserDefaults.standard.set(previous, forKey: "motion") }
+        let previousLayout = UserDefaults.standard.object(forKey: "lensLayout")
+        defer {
+            UserDefaults.standard.set(previous, forKey: "motion")
+            UserDefaults.standard.set(previousLayout, forKey: "lensLayout")
+        }
+        UserDefaults.standard.set("bubbles", forKey: "lensLayout")
         store.animations = false
         store.disk = Disk(total: 500_000_000_000, free: 148_000_000_000)
+        try await capture("welcome", store: store, in: directory)
         store.criteria = Criteria(folder: layout.home + "/Downloads")
         let report = sampleReport(store.criteria)
-        store.report = report
-        store.lastScan = store.criteria
+        var prior = report
+        prior.items.removeFirst()
+        prior.completed = report.completed.addingTimeInterval(-7200)
+        store.publishGeneralScan(Catalog(prior, layout: layout), settings: store.criteria)
+        store.publishGeneralScan(Catalog(report, layout: layout), settings: store.criteria)
         try await capture("smart-care", store: store, in: directory)
 
         store.navigate(.cleanup)
@@ -38,15 +47,23 @@ final class GalleryTests: XCTestCase {
 
         store.selection.clear()
         store.navigate(.files)
+        try await capture("large-files", store: store, in: directory)
         store.filter = .duplicate
         store.selection.toggle(try XCTUnwrap(report.items.first { $0.match?.keep == false }))
         try await capture("duplicates", store: store, in: directory)
 
         store.selection.clear()
+        store.rememberExclusion(report.items[0])
+        store.selection.exclude(report.items[2])
+        store.navigate(.excluded)
+        try await capture("exclusions", store: store, in: directory)
+
         store.animations = true
         store.navigate(.space)
         store.showFolderMap(layout.home, catalog: try sampleMap())
         try await capture("space-lens", store: store, in: directory, hover: layout.home + "/Projects")
+        UserDefaults.standard.set("treemap", forKey: "lensLayout")
+        try await capture("treemap", store: store, in: directory, hover: layout.home + "/Pictures", treemap: true)
     }
 
     private func sampleReport(_ criteria: Criteria) -> Report {
@@ -82,6 +99,10 @@ final class GalleryTests: XCTestCase {
             (.leftover, "Library/Preferences/com.example.sketchbook.plist", 2),
             (.support, "Library/Application Support/com.example.sketchbook", 426),
             (.both, "Downloads/Concert.mov", 1_820),
+            (.large, "Downloads/Voice Over.wav", 342),
+            (.large, "Downloads/Design Assets.zip", 138),
+            (.old, "Downloads/Field Guide.pdf", 36),
+            (.old, "Downloads/Coastline.jpg", 16),
             (.installer, "Downloads/Studio.dmg", 640)
         ]
         for (kind, suffix, mb) in files {
@@ -139,7 +160,7 @@ final class GalleryTests: XCTestCase {
         return Catalog(report, layout: layout)
     }
 
-    @MainActor private func capture(_ name: String, store: Store, in directory: URL, hover: String? = nil) async throws {
+    @MainActor private func capture(_ name: String, store: Store, in directory: URL, hover: String? = nil, treemap: Bool = false) async throws {
         let frame = NSRect(x: 0, y: 0, width: 1080, height: hover == nil ? 700 : 760)
         let view = NSHostingView(rootView: RootView().environmentObject(store)
             .frame(width: frame.width, height: frame.height)
@@ -151,7 +172,7 @@ final class GalleryTests: XCTestCase {
         view.layoutSubtreeIfNeeded()
         try await Task.sleep(for: .milliseconds(600))
         if let hover {
-            store.lensHover.set(.bubble(hover))
+            store.lensHover.set(treemap ? .tile(hover) : .bubble(hover))
             try await Task.sleep(for: .milliseconds(400))
         }
         view.layoutSubtreeIfNeeded()
