@@ -29,7 +29,7 @@ final class GalleryTests: XCTestCase {
             UserDefaults.standard.set(previousLayout, forKey: "lensLayout")
         }
         UserDefaults.standard.set("bubbles", forKey: "lensLayout")
-        store.animations = false
+        store.animations = ProcessInfo.processInfo.environment["LUMA_MINIMUM_SIZE"] == "1"
         store.disk = Disk(total: 500_000_000_000, free: 148_000_000_000)
         try await capture("welcome", store: store, in: directory)
         store.criteria = Criteria(folder: layout.home + "/Downloads")
@@ -41,6 +41,11 @@ final class GalleryTests: XCTestCase {
         store.publishGeneralScan(Catalog(report, layout: layout), settings: store.criteria)
         try await capture("smart-care", store: store, in: directory)
 
+        store.navigate(.login)
+        store.performance.history = samplePerformance()
+        try await capture("performance", store: store, in: directory)
+        store.navigate(.login, loginItems: true)
+        try await capture("login", store: store, in: directory)
         store.navigate(.cleanup)
         store.selection.bulk(Array(report.items.prefix(2)), include: true)
         try await capture("cleanup", store: store, in: directory)
@@ -64,6 +69,36 @@ final class GalleryTests: XCTestCase {
         try await capture("space-lens", store: store, in: directory, hover: layout.home + "/Projects")
         UserDefaults.standard.set("treemap", forKey: "lensLayout")
         try await capture("treemap", store: store, in: directory, hover: layout.home + "/Pictures", treemap: true)
+    }
+
+    private func samplePerformance() -> PerformanceHistory {
+        var history = PerformanceHistory()
+        let names = ["Studio", "Atlas Browser", "Canvas", "Mail", "Reader", "Sketchbook"]
+        let sizes: [Int64] = [3430, 2530, 1570, 740, 388, 302]
+        let changes: [Int64] = [5, 12, -2, 0, -1, 2]
+        let activity: [UInt64] = [74, 22, 5, 1, 2, 12]
+        var busy: UInt32 = 0
+        for t in 0...60 {
+            busy += UInt32(32 + 12 * sin(Double(t) / 4)) + UInt32((t * 13) % 21)
+            var apps = [AppReading]()
+            for i in names.indices {
+                let key = ProcessKey(pid: Int32(1000 + i), start: 1)
+                var ticks = [key: activity[i] * UInt64(t)]
+                if i == 1 {
+                    for k in 1...8 { ticks[ProcessKey(pid: Int32(5000 + k), start: 2)] = 0 }
+                }
+                let mb = sizes[i] + changes[i] * Int64(t)
+                apps.append(AppReading(id: key, name: names[i], bundle: "org.example.app", path: "/Applications/Sample.app",
+                                       footprint: mb * 1048576, cpuTicks: ticks))
+            }
+            let sample = PerformanceSample(time: Date(timeIntervalSince1970: 1_790_611_200 + Double(t * 2)),
+                                           ticks: UInt64(t * 100), pressure: .normal, physical: 16 << 30,
+                                           compressed: 1_300_000_000, swap: 288 << 20,
+                                           cpu: ProcessorTicks(user: busy, system: 0, idle: UInt32(t + 1) * 100 - busy, nice: 0),
+                                           apps: apps, unreadable: 0)
+            history.add(sample)
+        }
+        return history
     }
 
     private func sampleReport(_ criteria: Criteria) -> Report {
@@ -161,7 +196,8 @@ final class GalleryTests: XCTestCase {
     }
 
     @MainActor private func capture(_ name: String, store: Store, in directory: URL, hover: String? = nil, treemap: Bool = false) async throws {
-        let frame = NSRect(x: 0, y: 0, width: 1080, height: hover == nil ? 700 : 760)
+        let minimum = ProcessInfo.processInfo.environment["LUMA_MINIMUM_SIZE"] == "1"
+        let frame = NSRect(x: 0, y: 0, width: minimum ? 1000 : 1080, height: minimum ? 625 : (hover == nil ? 700 : 760))
         let view = NSHostingView(rootView: RootView().environmentObject(store)
             .frame(width: frame.width, height: frame.height)
             .environment(\.colorScheme, .dark).environment(\.displayScale, 2))
