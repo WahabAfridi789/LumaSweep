@@ -71,7 +71,7 @@ enum Page: String, Identifiable, CaseIterable {
 }
 
 enum Panel: Int, Identifiable {
-    case confirm, errors, help, receipt, settings
+    case confirm, errors, help, receipt
     var id: Self { self }
 }
 
@@ -106,21 +106,40 @@ final class Store: ObservableObject {
     @Published var panel: Panel? {
         didSet { if oldValue == .confirm && panel != .confirm { pending = Plan(items:[]) } }
     }
-    @Published var sound = UserDefaults.standard.object(forKey:"effects") as? Bool ?? true {
+    let preferences: UserDefaults?
+    @Published var settingsQuery = ""
+    @Published var settingsSection: SettingsSection? {
+        didSet { if settingsSection == nil && !settingsQuery.isEmpty { settingsQuery = "" } }
+    }
+    @Published var pendingOptions: Criteria?
+    @Published var rememberOptions = false {
+        didSet { saveScanOptions() }
+    }
+    @Published var sampleInterval = SampleInterval.fast {
+        didSet { preferences?.set(sampleInterval.rawValue, forKey: "performanceInterval") }
+    }
+    @Published var usageOrder = UsageOrder.memory {
+        didSet { preferences?.set(usageOrder.rawValue, forKey: "usageOrder") }
+    }
+    @Published var projectSize = ""
+    @Published var reserveGB = 10 {
+        didSet { preferences?.set(reserveGB, forKey: "reserveGB") }
+    }
+    @Published var sound = true {
         didSet {
-            UserDefaults.standard.set(sound, forKey: "effects")
+            preferences?.set(sound, forKey: "effects")
             if !sound { player.stop() }
         }
     }
     private let player = FeedbackPlayer()
-    @Published var volume = UserDefaults.standard.object(forKey: "cueVolume") as? Double ?? 0.32 {
-        didSet { UserDefaults.standard.set(volume, forKey: "cueVolume") }
+    @Published var volume = 0.32 {
+        didSet { preferences?.set(volume, forKey: "cueVolume") }
     }
-    @Published var navigationSounds = UserDefaults.standard.bool(forKey: "navigationCues") {
-        didSet { UserDefaults.standard.set(navigationSounds, forKey: "navigationCues") }
+    @Published var navigationSounds = false {
+        didSet { preferences?.set(navigationSounds, forKey: "navigationCues") }
     }
-    @Published var animations = UserDefaults.standard.object(forKey:"motion") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(animations,forKey:"motion") }
+    @Published var animations = true {
+        didSet { preferences?.set(animations, forKey: "motion") }
     }
     @Published var startOver = false
     @Published var showingLoginItems = false
@@ -128,6 +147,7 @@ final class Store: ObservableObject {
     let performance = PerformanceMonitor()
     var compact: Bool {
         if busy { return false }
+        if settingsSection != nil { return true }
         if page == .space { return lensCatalog != nil }
         if [.excluded,.login,.activity].contains(page) { return true }
         return report != nil && page != .home && (page != .files || folderIsCurrent)
@@ -155,6 +175,7 @@ final class Store: ObservableObject {
         didSet {
             if !criteria.deep && criteria.wideMap { criteria.wideMap = false }
             if criteria != oldValue && criteria != lastScan { reset() }
+            if rememberOptions && criteria.savedOptions != oldValue.savedOptions { saveScanOptions() }
         }
     }
     let picks = Picks()
@@ -259,12 +280,29 @@ final class Store: ObservableObject {
     }
 
     init(layout: HomeLayout = .current, mover: TrashMoving = MacTrash(), loginHooks: LoginHooks = LoginHooks(),
-         exclusionDefaults: UserDefaults? = nil) {
+         exclusionDefaults: UserDefaults? = nil, preferences: UserDefaults? = nil) {
+        let defaults = preferences ?? (layout == .current ? UserDefaults.standard : nil)
+        self.preferences = defaults
         self.layout = layout
         self.mover = mover
         self.loginHooks = loginHooks
         let saved = PathMemory(preferences: exclusionDefaults ?? (layout == .current ? .standard : nil))
         self.memory = saved
+        if let defaults {
+            sound = defaults.object(forKey: "effects") as? Bool ?? true
+            navigationSounds = defaults.bool(forKey: "navigationCues")
+            animations = defaults.object(forKey: "motion") as? Bool ?? true
+            if let level = defaults.object(forKey: "cueVolume") as? Double, (0.05...1).contains(level) { volume = level }
+            sampleInterval = SampleInterval(rawValue: defaults.integer(forKey: "performanceInterval")) ?? .fast
+            usageOrder = UsageOrder(rawValue: defaults.string(forKey: "usageOrder") ?? "") ?? .memory
+            if let reserve = defaults.object(forKey: "reserveGB") as? Int, SpacePlan.reserves.contains(reserve) {
+                reserveGB = reserve
+            }
+            if let saved = defaults.dictionary(forKey: "scanOptions") as? [String: Int] {
+                criteria = Criteria.restoring(saved)
+                rememberOptions = true
+            }
+        }
         picks.value = Selection(exclusions: saved.paths)
     }
     func refresh() {
@@ -283,9 +321,10 @@ final class Store: ObservableObject {
         let time = Date().formatted(date: .omitted, time: .shortened)
         history.insert("\(time)   \(message)", at: 0)
     }
-    var canNavigate: Bool { !busy && panel == nil && approval == nil && !startOver && error == nil }
+    var canNavigate: Bool { !busy && pendingOptions == nil && panel == nil && approval == nil && !startOver && error == nil }
     func navigate(_ target: Page, loginItems: Bool = false) {
         guard canNavigate else { return }
+        settingsSection = nil
         if target == .login { showingLoginItems = loginItems }
         guard page != target else { return }
         page = target
@@ -314,7 +353,7 @@ final class Store: ObservableObject {
         dialog.allowsMultipleSelection = false
         dialog.resolvesAliases = false
         dialog.prompt = "Choose Folder"
-        if page == .space {
+        if page == .space && settingsSection == nil {
             dialog.directoryURL = URL(fileURLWithPath:layout.home,isDirectory:true)
             dialog.showsHiddenFiles = true
             dialog.message = "Choose your home folder or a local subfolder, including hidden folders. Only names and storage metadata will be mapped."
@@ -325,8 +364,8 @@ final class Store: ObservableObject {
         selectFolder(url.path)
     }
     func selectFolder(_ path: String) {
-        guard !busy, panel == nil, page == .files || page == .space else { return }
-        let forMap = page == .space
+        guard canNavigate, settingsSection == .files || (settingsSection == nil && (page == .files || page == .space)) else { return }
+        let forMap = page == .space && settingsSection == nil
         if !forMap && path == layout.home {
             error = "My Clutter needs a subfolder such as Downloads. To see sizes for your whole home, use Space Lens → Home Folder."
             return
@@ -356,8 +395,8 @@ final class Store: ObservableObject {
                 replaceFolderCatalog(nil)
                 mapRoot = folder
             } else {
-                if criteria.folder == folder { invalidatePersonal() }
-                else { criteria.folder = folder }
+                if criteria.folder == folder && settingsSection == nil { invalidatePersonal() }
+                else { scanOption(\.folder).wrappedValue = folder }
             }
         }
         stopping = false
@@ -368,7 +407,7 @@ final class Store: ObservableObject {
     }
 
     func scan() {
-        guard canNavigate, !showingPerformance else { return }
+        guard canNavigate, settingsSection == nil, !showingPerformance else { return }
         if page == .space && mapRoot == nil && catalog == nil && !(criteria.deep && criteria.wideMap) {
             mapRoot = layout.home
         }

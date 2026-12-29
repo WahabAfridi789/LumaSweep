@@ -2,9 +2,27 @@
 
 [Back to the project](../README.md)
 
+## Settings in the main window
+
+Click the gear or press **Command-comma**. **Command-F** focuses search. Try “RAM”, “volume” or “duplicates”. Select a section to clear the search, or press **Escape** to clear it and **Escape** again to return. A sidebar shortcut goes straight to the chosen page.
+
+- **General** controls login, animations, effects, volume and navigation clicks. Changes to login require confirmation.
+- **Scan & map** sets scan depth and Space Lens layout. **Remember scan options** saves depth, comparison preferences and size and age thresholds on this Mac. Switch it off to forget those defaults for the next launch. Select wider mapping and your personal folder separately each session.
+- **My Clutter** lets you choose a folder, adjust file thresholds and turn local comparisons on or off. Changing scan options asks for confirmation when a scan or map would be cleared. Cancel to preserve the results and selection.
+- **Performance** sets a 2, 5 or 10 second update interval and the sort order for running apps. The app remembers the last sort order you use.
+- **Privacy & exclusions** shows how many paths are saved or temporary. Manage these in My Tools. **Clear scan data** releases the current results from memory after confirmation.
+
+## Plan space for a project
+
+Open **Plan space** in Smart Care or **Settings → Space planner**. Enter the size in decimal GB, including any temporary installation space. Choose the reserve you want to keep free. The reserve is saved locally. The project size lasts until you clear it or quit.
+
+For example, a 140 GB project and a 10 GB reserve need 150 GB. If the home volume has 148 GB free, you need 2 GB more. After a scan, open a suggested category to review it. The selection bar estimates the gap as you choose files. The planner uses the smaller of logical and allocated file size for each eligible selection. Category estimates already include selected files. Shared storage and changes since the scan can reduce the actual gain.
+
+LumaSweep never empties Trash. Review its contents yourself before emptying it. Use **Refresh** to check the measured space again. Installation requirements and other activity on the disk can change the result.
+
 ## First scan
 
-1. On **Smart Care**, choose **Quick** for routine checks or **Deep** for additional system and developer inventory. Deep is the default. Use Command-comma to check scan options. No personal folder is selected. You can disable deep scanning, comparisons, motion or sounds. Sound, volume, navigation clicks, motion, chosen map layout and explicitly saved exclusions persist locally. Scan scope, temporary exclusions, comparisons and activity last for this session.
+1. On **Smart Care**, choose **Quick** for routine checks or **Deep** for additional system and developer inventory. Deep is the default. Use Command-comma to check scan options. No personal folder is selected. You can disable deep scanning, comparisons, motion or sounds. Sound, volume, navigation clicks, motion, chosen map layout and explicitly saved exclusions persist locally. By default, scan options, temporary exclusions, comparisons and activity last for this session.
 2. Use **My Clutter → Choose Folder** to include a local folder such as Downloads. You can pick size and inactivity thresholds before the scan. Personal comparisons read contents locally. The default comparison threshold is strictly over 100 decimal KB. Use 0 bytes to include smaller nonempty files or disable comparisons for metadata-only personal discovery.
 3. Start a general scan from Smart Care. Turn on the wider map only if you want extra local metadata coverage. It can take several minutes and prompt for folder access. It requires deep scanning. The default map uses folders already inspected.
 4. Click **Scan** or press Command-R. The general scan is shared across modules. A folder chosen in Space Lens has its own read-only scan. **Stop** preserves previous results when canceling a rescan. A successful general scan clears selection. **Start Over** confirms before clearing results. Changing scope or thresholds also clears the prior scan and selection.
@@ -23,7 +41,7 @@
 4. Choose **Switch** to inspect an app and save your work. **Quit…** asks for confirmation before sending a normal quit request. Check the app for any save prompt. A request can fail or be canceled. LumaSweep never force-quits, bulk-closes, purges RAM or reports an app’s footprint as guaranteed savings. System apps and LumaSweep have no quit action.
 5. After a scan or folder map, **Clear scan data…** lets you discard LumaSweep’s results, scan comparisons, selections, map and cached previews from memory. macOS decides when to reuse that memory. The files, chosen scan folder, exclusions and cleanup receipt stay intact.
 
-The Mac reads process counters locally about every two seconds while the view is open. The app list covers regular Mac apps and up to 512 readable direct helpers per app whose executables are inside its bundle. Services, indirect helpers, short-lived processes and restricted apps may be omitted. CPU comparisons require two readings of the same process. App footprints can include compressed data and differ from Activity Monitor. Compressed RAM is the space used by the compressor. Swap is disk space in use by the memory system. Hover over swap for its change since the baseline. Switch away from Performance in the sidebar to stop sampling and discard the history. No app list or performance history is saved to disk.
+The Mac reads process counters locally about every two seconds by default while the view is open. The app list covers regular Mac apps and up to 512 readable direct helpers per app whose executables are inside its bundle. Services, indirect helpers, short-lived processes and restricted apps may be omitted. CPU comparisons require two readings of the same process. App footprints can include compressed data and differ from Activity Monitor. Compressed RAM is the space used by the compressor. Swap is disk space in use by the memory system. Hover over swap for its change since the baseline. Switch away from Performance in the sidebar to stop sampling and discard the history. No app list or performance history is saved to disk.
 
 ## Comparing scans
 

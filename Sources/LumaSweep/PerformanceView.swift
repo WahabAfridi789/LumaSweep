@@ -8,7 +8,7 @@ final class PerformanceMonitor: ObservableObject {
 
     // Owned by the view's task, with at most one sample in flight. No daemon,
     // global timer, or periodic invalidation of the storage results.
-    func observe() async {
+    func observe(every interval: SampleInterval) async {
         while !Task.isCancelled {
             let apps = NSWorkspace.shared.runningApplications
             let targets = apps.compactMap(AppTarget.init)
@@ -24,7 +24,7 @@ final class PerformanceMonitor: ObservableObject {
             }
             icons = next
             history.add(sample)
-            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            do { try await Task.sleep(for: .seconds(interval.rawValue)) } catch { return }
         }
     }
 
@@ -49,7 +49,7 @@ struct PerformanceView: View {
     @Environment(\.scenePhase) private var scenePhase
     @ObservedObject var monitor: PerformanceMonitor
     @State private var search = ""
-    @State private var order = UsageOrder.memory
+    private var order: UsageOrder { store.usageOrder }
     @State private var paused = false
     @State private var pending: ReviewedApp?
     @State private var notice: String?
@@ -96,7 +96,7 @@ struct PerformanceView: View {
         .frame(maxWidth: .infinity)
         .task(id: live) {
             guard store.layout == .current, live else { return }
-            await monitor.observe()
+            await monitor.observe(every: store.sampleInterval)
         }
         .onDisappear { monitor.clear() }
         .alert("Quit \(pending?.reading.name ?? "this app")?", isPresented: Binding(
@@ -183,7 +183,7 @@ struct PerformanceView: View {
                     Text("Estimates include readable in-bundle helpers. 100% CPU = one core.")
                     Spacer()
                     if sample.unreadable > 0 { Text("\(sample.unreadable) unavailable") }
-                    Text(paused ? "Paused" : "Every 2s").fontWeight(.medium)
+                    Text(paused ? "Paused" : "Every \(store.sampleInterval.rawValue)s").fontWeight(.medium)
                 }
             }.font(.callout).foregroundStyle(.secondary).padding(.horizontal, 18).frame(height: 36)
         }.foregroundStyle(Color.ink).tint(.berry).environment(\.colorScheme, .light)
@@ -192,7 +192,7 @@ struct PerformanceView: View {
     }
 
     private func sortButton(_ value: UsageOrder, width: CGFloat) -> some View {
-        Button { order = value } label: {
+        Button { store.usageOrder = value } label: {
             HStack(spacing: 4) {
                 if order == value { Image(systemName: "arrow.down").font(.caption.bold()) }
                 Text(value.rawValue)

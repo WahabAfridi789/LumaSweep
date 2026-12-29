@@ -18,12 +18,12 @@ struct HomeStart: View {
             HStack(spacing: 16) {
                 Text("Smart Care").font(.system(size: 20, weight: .semibold))
                 Spacer()
-                Label("On this Mac", systemImage: "lock.shield.fill")
+                PlanShortcut()
                     .foregroundStyle(Color(hex: 0xA1F2DD)).font(.callout.weight(.medium))
-                Button { store.panel = .settings } label: {
+                Button { store.openSettings(.scans) } label: {
                     Image(systemName: "slider.horizontal.3").frame(width: 32, height: 32)
                         .background(.white.opacity(0.1), in: Circle())
-                }.buttonStyle(.plain).help("Scan and experience settings")
+                }.buttonStyle(.plain).help("Scan settings")
             }
             Spacer(minLength: 0)
             HStack(spacing: 46) {
@@ -37,7 +37,7 @@ struct HomeStart: View {
                          : "Check user caches and logs without the extra system and developer inventory.")
                         .font(.system(size: 15)).lineSpacing(2).foregroundStyle(.white.opacity(0.8))
                         .frame(height: 61, alignment: .topLeading).fixedSize(horizontal: false, vertical: true)
-                    Picker("Scan depth", selection: $store.criteria.deep) {
+                    Picker("Scan depth", selection: store.scanOption(\.deep)) {
                         Text("Quick").tag(false)
                         Text("Deep").tag(true)
                     }.labelsHidden().pickerStyle(.segmented).controlSize(.large).frame(width: 232)
@@ -55,7 +55,7 @@ struct HomeStart: View {
                         .scaleEffect(over && motion ? 1.025 : 1)
                         .animation(motion ? .snappy(duration: 0.22) : nil, value: over)
                     }.buttonStyle(.plain).onHover { over = $0 }
-                    Button { store.panel = .settings } label: {
+                    Button { store.openSettings(store.criteria.wideMap && store.criteria.folder == nil ? .scans : .files) } label: {
                         Label(scope, systemImage: "folder").lineLimit(1).truncationMode(.middle)
                             .font(.callout).foregroundStyle(.white.opacity(0.73))
                     }.buttonStyle(.plain).help(store.criteria.folder ?? "Change scan options")

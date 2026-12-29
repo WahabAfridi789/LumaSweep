@@ -21,13 +21,14 @@ struct Dashboard: View {
                         Label("Partial scan", systemImage: "exclamationmark.triangle.fill")
                     }.foregroundStyle(.yellow)
                 }
+                PlanShortcut()
                 Button { comparing.toggle() } label: { Label("Compare scans", systemImage: "chart.xyaxis.line") }
                     .popover(isPresented: $comparing, arrowEdge: .bottom) {
                         ComparisonDetail(history: store.comparison, afterCleanup: store.afterCleanup)
                     }
                 Button { store.scan() } label: { Label("Rescan", systemImage: "arrow.clockwise") }
-                Button { store.panel = .settings } label: { Image(systemName: "slider.horizontal.3") }
-                    .help("Scan and experience settings")
+                Button { store.openSettings(.scans) } label: { Image(systemName: "slider.horizontal.3") }
+                    .help("Scan settings")
             }.buttonStyle(.plain)
             StorageBar()
             Spacer(minLength: 0)

@@ -44,7 +44,7 @@ struct BrowserPane: View {
             if store.page == .login {
                 Button { store.navigate(.login) } label: { Label("Memory & CPU", systemImage: "memorychip") }
             }
-            Button { store.panel = .settings } label: { Image(systemName:"gearshape") }.help("Settings")
+            Button { store.openSettings(store.page == .files ? .files : .general) } label: { Image(systemName:"gearshape") }.help("Settings")
             if let report = store.report {
                 if store.page == .cleanup {
                     VStack(alignment:.trailing,spacing:3) {
@@ -71,17 +71,17 @@ struct BrowserPane: View {
                     .textSelection(.enabled).help(store.criteria.folder ?? "Choose a folder inside your home")
                 Spacer()
                 if store.criteria.folder != nil {
-                    Button("Clear folder") { store.criteria.folder = nil }
+                    Button("Clear folder") { store.scanOption(\.folder).wrappedValue = nil }
                         .help("Remove this folder from scan scope and clear selections")
                 }
             }
             HStack(spacing:12) {
                 Text("Match either").foregroundStyle(.secondary)
-                Picker("Size",selection:$store.criteria.megabytes) {
-                    ForEach([10,50,100,500,1000,5000], id:\.self) { Text("≥ \($0) MB").tag($0) }
+                Picker("Size",selection:store.scanOption(\.megabytes)) {
+                    ForEach(Criteria.sizes, id:\.self) { Text("≥ \($0) MB").tag($0) }
                 }.frame(width:160)
-                Picker("Unmodified",selection:$store.criteria.days) {
-                    ForEach([30,90,180,365,730], id:\.self) { Text("≥ \($0) days").tag($0) }
+                Picker("Unmodified",selection:store.scanOption(\.days)) {
+                    ForEach(Criteria.ages, id:\.self) { Text("≥ \($0) days").tag($0) }
                 }.frame(width:197)
                 Spacer()
                 Text(store.criteria.compare ? "Comparison on" : "Comparison off").font(.caption).foregroundStyle(.secondary)
@@ -457,6 +457,7 @@ struct SelectionBar: View {
                 Text("Space is recovered only after you empty Trash.").font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
+            PlanShortcut(showEstimate: true).foregroundStyle(Color.berry)
             Button("Clear selection") { store.selection.clear() }.buttonStyle(.plain)
                 .disabled(plan.count == 0).opacity(plan.count > 0 ? 1 : 0)
             Button("Review Selection…") { store.review() }.buttonStyle(PanelButtonStyle(emphasis:true))

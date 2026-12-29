@@ -25,7 +25,6 @@ struct SheetView: View {
             switch which {
             case .confirm: confirm
             case .receipt: receipt
-            case .settings: ScrollView { PreferencesPane().padding(.trailing, 8) }
             case .errors: warnings
             default: help
             }

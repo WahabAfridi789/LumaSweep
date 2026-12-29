@@ -156,7 +156,7 @@ struct SpaceLens: View {
                 if let report = store.lensCatalog?.report, report.problemCount+report.omitted > 0 {
                     Button(store.mappingFolder ? "Partial Map (\(report.problemCount))" : "Partial Scan") { store.panel = .errors }.foregroundStyle(.yellow)
                 }
-                Button { store.panel = .settings } label: { Image(systemName:"slider.horizontal.3") }.help("Choose map coverage")
+                Button { store.openSettings(.scans) } label: { Image(systemName:"slider.horizontal.3") }.help("Choose map coverage")
                 Button { store.scan() } label: { Label("Rescan",systemImage:"arrow.clockwise") }
             }.buttonStyle(.plain).padding(.leading,18).padding(.trailing,10)
             HStack(spacing:14) {
