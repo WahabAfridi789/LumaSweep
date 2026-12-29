@@ -5,6 +5,9 @@ enum Page: String, Identifiable, CaseIterable {
     case home = "Smart Care", cleanup = "Cleanup", apps = "Applications", space = "Space Lens"
     case files = "My Clutter", login = "Performance"
     case excluded = "My Tools", activity = "My Activity"
+    static let primary: [Page] = [.home, .cleanup, .login, .apps, .files, .space]
+    static let utilities: [Page] = [.excluded, .activity]
+    static let navigation = primary + utilities
     var id: Self { self }
     var symbol: String {
         switch self {
@@ -103,7 +106,17 @@ final class Store: ObservableObject {
         didSet { if oldValue == .confirm && panel != .confirm { pending = Plan(items:[]) } }
     }
     @Published var sound = UserDefaults.standard.object(forKey:"effects") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(sound,forKey:"effects") }
+        didSet {
+            UserDefaults.standard.set(sound, forKey: "effects")
+            if !sound { player.stop() }
+        }
+    }
+    private let player = FeedbackPlayer()
+    @Published var volume = UserDefaults.standard.object(forKey: "cueVolume") as? Double ?? 0.32 {
+        didSet { UserDefaults.standard.set(volume, forKey: "cueVolume") }
+    }
+    @Published var navigationSounds = UserDefaults.standard.bool(forKey: "navigationCues") {
+        didSet { UserDefaults.standard.set(navigationSounds, forKey: "navigationCues") }
     }
     @Published var animations = UserDefaults.standard.object(forKey:"motion") as? Bool ?? true {
         didSet { UserDefaults.standard.set(animations,forKey:"motion") }
@@ -115,11 +128,15 @@ final class Store: ObservableObject {
         if [.excluded,.login,.activity].contains(page) { return true }
         return report != nil && page != .home && (page != .files || folderIsCurrent)
     }
-    func cue(_ name: String) {
-        guard sound, layout.systemRoot == "" else { return }
-        if let cue = NSSound(named:name) { cue.volume = 0.26; cue.play() }
+    func cue(_ event: FeedbackEvent) {
+        guard sound, layout == .current, event != .navigate || navigationSounds else { return }
+        player.play(event, volume: volume)
     }
+    private(set) var comparison = ScanComparison()
+    private(set) var afterCleanup = false
     func reset() {
+        comparison = ScanComparison()
+        afterCleanup = false
         selection.clear()
         report = nil
         lastScan = nil
@@ -132,13 +149,21 @@ final class Store: ObservableObject {
     @Published var error: String?
     @Published var disk: Disk?
     @Published var diskIssue: String?
-    @Published var criteria = Criteria()
+    // Invalidate synchronously. Changing a threshold can immediately unmount
+    // the current results view, before its onChange callback would execute.
+    @Published var criteria = Criteria() {
+        didSet {
+            if !criteria.deep && criteria.wideMap { criteria.wideMap = false }
+            if criteria != oldValue && criteria != lastScan { reset() }
+        }
+    }
     let picks = Picks()
     var selection: Selection {
         get { picks.value }
         set {
             if newValue.exclusionVersion != picks.value.exclusionVersion {
                 objectWillChange.send()
+                comparison = ScanComparison()
                 stats = catalog?.statistics(excluding:newValue.exclusions) ?? Statistics()
             }
             picks.value = newValue
@@ -213,10 +238,34 @@ final class Store: ObservableObject {
 
     private let mover: TrashMoving
     private let loginHooks: LoginHooks
-    init(layout: HomeLayout = .current, mover: TrashMoving = MacTrash(), loginHooks: LoginHooks = LoginHooks()) {
+    @Published private var memory: PathMemory
+    var savedPaths: Set<String> { memory.paths }
+
+    func rememberExclusion(_ item: Entry) {
+        guard !busy, panel == nil, !mappingFolder, catalog?.entry(item.path) == item else { return }
+        selection.exclude(item)
+        keepExclusion(item.path, saved: true)
+    }
+
+    func keepExclusion(_ path: String, saved: Bool) {
+        guard !busy, panel == nil, selection.exclusions.contains(path) else { return }
+        memory.update(path, remember: saved)
+    }
+
+    func allowPath(_ path: String) {
+        guard !busy, panel == nil else { return }
+        memory.update(path, remember: false)
+        selection.allow(path)
+    }
+
+    init(layout: HomeLayout = .current, mover: TrashMoving = MacTrash(), loginHooks: LoginHooks = LoginHooks(),
+         exclusionDefaults: UserDefaults? = nil) {
         self.layout = layout
         self.mover = mover
         self.loginHooks = loginHooks
+        let saved = PathMemory(preferences: exclusionDefaults ?? (layout == .current ? .standard : nil))
+        self.memory = saved
+        picks.value = Selection(exclusions: saved.paths)
     }
     func refresh() {
         do { disk = try Disk.read(home: layout.home); diskIssue = nil }
@@ -230,7 +279,12 @@ final class Store: ObservableObject {
         let time = Date().formatted(date: .omitted, time: .shortened)
         history.insert("\(time)   \(message)", at: 0)
     }
-    func navigate(_ target: Page) { if page != target { page = target } }
+    var canNavigate: Bool { !busy && panel == nil && approval == nil && !startOver && error == nil }
+    func navigate(_ target: Page) {
+        guard canNavigate, page != target else { return }
+        page = target
+        cue(.navigate)
+    }
     func summary(_ section: Page) -> Summary { stats.pages[section] ?? Summary() }
     var junk: Summary { summary(.cleanup) }
     func hasSelection(_ page: Page) -> Bool {
@@ -296,8 +350,8 @@ final class Store: ObservableObject {
                 replaceFolderCatalog(nil)
                 mapRoot = folder
             } else {
-                criteria.folder = folder
-                invalidatePersonal()
+                if criteria.folder == folder { invalidatePersonal() }
+                else { criteria.folder = folder }
             }
         }
         stopping = false
@@ -308,7 +362,7 @@ final class Store: ObservableObject {
     }
 
     func scan() {
-        guard !busy, panel == nil else { return }
+        guard canNavigate else { return }
         if page == .space && mapRoot == nil && catalog == nil && !(criteria.deep && criteria.wideMap) {
             mapRoot = layout.home
         }
@@ -317,7 +371,7 @@ final class Store: ObservableObject {
         let id = UUID()
         token = id
         stopping = false
-        cue("Pop")
+        cue(.start)
         feed.update = ProgressUpdate(label: "Preparing", visited: 0)
         scanning = true
         let gate = ProgressGate()
@@ -353,24 +407,30 @@ final class Store: ObservableObject {
         if let map {
             showFolderMap(map, catalog: prepared)
             refresh()
-            cue("Glass")
+            cue(result.problemCount > 0 || result.omitted > 0 ? .attention : .complete)
             record("Mapped \(result.visited.formatted()) entries read-only. \(result.problemCount) issues.")
             return
         }
+        publishGeneralScan(prepared, settings: settings)
+        cue(result.problemCount > 0 || result.omitted > 0 ? .attention : .complete)
+        refresh()
+        record("Scanned \(result.visited.formatted()) entries. Found \(result.items.count.formatted()) matches and \(result.problemCount) issues.")
+    }
+
+    func publishGeneralScan(_ prepared: Catalog, settings: Criteria) {
         install(prepared)
-        cue("Glass")
-        selection.clear()
+        afterCleanup = false
+        comparison.record(.init(report: prepared.report, stats: stats), scope: settings,
+                          exclusions: selection.exclusionVersion)
         lastScan = settings
         pageIndex = 0
         filter = nil
         group = nil
         search = ""
-        refresh()
-        record("Scanned \(result.visited.formatted()) entries. Found \(result.items.count.formatted()) matches and \(result.problemCount) issues.")
     }
     func stop() {
         guard busy, !stopping else { return }
-        cue("Tink")
+        cue(.stop)
         operation?.cancel()
         if moving {
             // A completed Trash move must still be reflected in the receipt.
@@ -394,7 +454,7 @@ final class Store: ObservableObject {
         scanning = false
         checkingFolder = false
         if failure is CancellationError { record("Scan stopped. Previous results kept.") }
-        else { error = failure.localizedDescription; record(failure.localizedDescription) }
+        else { cue(.attention); error = failure.localizedDescription; record(failure.localizedDescription) }
     }
 
     func review() {
@@ -444,7 +504,8 @@ final class Store: ObservableObject {
         moving = false
         outcome = result
         install(updated)
-        cue(result.failures.isEmpty ? "Hero" : "Basso")
+        if !result.moved.isEmpty { afterCleanup = true }
+        cue(result.stopped ? .stop : (result.failures.isEmpty ? .moved : .attention))
         pageIndex = 0
         selection.clear()
         refresh()

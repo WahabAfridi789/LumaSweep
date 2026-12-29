@@ -66,7 +66,8 @@ struct Cleanup {
         let path = item.path
         let changed = SweepError("This file changed or is protected. Scan again before moving it.")
         let matched = item.kind == .similar || item.kind == .duplicate
-        guard item.selectable, matched ? policy.personalCandidate(path,item.stamp) : policy.classify(path, item.stamp) == item.kind,
+        guard item.selectable, item.measured == nil,
+              matched ? policy.personalCandidate(path,item.stamp) : policy.classify(path, item.stamp) == item.kind,
               item.stamp.device == device else { throw changed }
         let parent = (path as NSString).deletingLastPathComponent
         if item.kind.personal {
@@ -102,6 +103,14 @@ struct Cleanup {
             guard try SafeFS.ordinary(link.anchor,directory:false) else { throw changed }
             if link.exact {
                 guard try CheckedRead.same(item,path:link.anchor,stamp:link.stamp,cancelled:cancelled) else { throw changed }
+            } else {
+                // A plan is not proof that two pictures resemble each other.
+                // Reuse the scanner's bounded, descriptor-checked comparison.
+                if cancelled() { throw CancellationError() }
+                let image = try autoreleasepool { try ImageSignature(item) }
+                if cancelled() { throw CancellationError() }
+                let anchor = try autoreleasepool { try ImageSignature(path:link.anchor,stamp:link.stamp) }
+                guard image.resembles(anchor) else { throw changed }
             }
             // Resolve the reference again after a potentially long comparison
             // and retain its descriptor through the move.

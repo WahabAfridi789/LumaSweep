@@ -137,15 +137,27 @@ struct PreferencesPane: View {
                     }
                 }.padding(9).frame(maxWidth:.infinity,alignment:.leading)
             }
-            HStack(spacing:28) {
-                Toggle("Play sound effects",isOn:$store.sound)
-                Toggle("Animate transitions",isOn:$store.animations)
-                Button("Test Sound") { store.cue("Glass") }.disabled(!store.sound)
+            GroupBox {
+                VStack(alignment:.leading,spacing:10) {
+                    HStack {
+                        Toggle("Play sound effects",isOn:$store.sound)
+                        Spacer()
+                        Toggle("Animate transitions",isOn:$store.animations)
+                    }
+                    HStack(spacing:10) {
+                        Image(systemName:"speaker.fill")
+                        Slider(value:$store.volume, in:0.05...1, step:0.01)
+                            .accessibilityLabel("Effect volume")
+                        Text(store.volume.formatted(.percent.precision(.fractionLength(0)))).monospacedDigit().frame(width:42)
+                        Button("Test sound") { store.cue(.complete) }
+                    }.disabled(!store.sound)
+                    Toggle("Soft click on sidebar navigation",isOn:$store.navigationSounds)
+                        .disabled(!store.sound)
+                }.padding(8).frame(maxWidth:.infinity,alignment:.leading)
             }
-            Text("Scan options apply to this session. Changing them clears scan results and selections. Sound and motion preferences are saved on this Mac.")
-                .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+            Text("Changing scan options clears results and selections. Sound, motion and saved exclusions stay on this Mac.")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             Spacer()
-        }.onChange(of:store.criteria.deep) { _,on in if !on { store.criteria.wideMap = false } }
-        .onChange(of:store.criteria) { _,_ in store.reset() }
+        }
     }
 }

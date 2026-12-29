@@ -17,14 +17,21 @@ struct LumaSweep: App {
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("Scan") { store.scan() }.keyboardShortcut("r")
-                    .disabled(store.busy || store.panel != nil || store.approval != nil)
+                    .disabled(!store.canNavigate)
+            }
+            CommandMenu("Go") {
+                ForEach(Array(Page.navigation.enumerated()), id: \.element.id) { index, target in
+                    Button(target.rawValue) { store.navigate(target) }
+                        .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
+                        .disabled(!store.canNavigate)
+                }
             }
             CommandGroup(replacing:.appSettings) {
                 Button("Settings…") { store.panel = .settings }.keyboardShortcut(",")
-                    .disabled(store.busy || store.panel != nil)
+                    .disabled(!store.canNavigate)
             }
             CommandGroup(replacing: .help) {
-                Button("How LumaSweep Works") { store.panel = .help }.disabled(store.busy || store.panel != nil)
+                Button("How LumaSweep Works") { store.panel = .help }.disabled(!store.canNavigate)
             }
         }
     }
@@ -48,6 +55,8 @@ struct RootView: View {
                     Working()
                 } else if store.page == .home, store.report != nil {
                     Dashboard()
+                } else if store.page == .home {
+                    HomeStart()
                 } else if !store.compact {
                     Welcome()
                 } else if store.page == .space {
@@ -93,12 +102,13 @@ struct RootView: View {
 struct Sidebar: View {
     @EnvironmentObject var store: Store
     @State private var hovering: Page?
+    @Environment(\.accessibilityReduceMotion) private var reduce
     var body: some View {
         let compact = store.compact
         VStack(alignment:.leading,spacing:8) {
-            ForEach([Page.home,.cleanup,.login,.apps,.files,.space]) { row($0) }
+            ForEach(Page.primary) { row($0) }
             Spacer(minLength:12)
-            ForEach([Page.excluded,.activity]) { row($0) }
+            ForEach(Page.utilities) { row($0) }
             HStack(spacing:8) {
                 Button { store.panel = .settings } label: { Image(systemName:"gearshape").frame(width:22,height:21) }
                     .help("Scan and experience settings")
@@ -106,7 +116,7 @@ struct Sidebar: View {
                     Button { store.panel = .help } label: { Image(systemName:"questionmark.circle").frame(width:22,height:21) }
                         .help("How LumaSweep works")
                     Spacer()
-                    Button { store.sound.toggle(); store.cue("Tink") } label: {
+                    Button { store.sound.toggle(); store.cue(.complete) } label: {
                         Image(systemName:store.sound ? "speaker.wave.2" : "speaker.slash").frame(width:23,height:21)
                     }.help(store.sound ? "Mute sounds" : "Enable sounds")
                 }
@@ -120,6 +130,7 @@ struct Sidebar: View {
         return Button { store.navigate(item) } label: {
             HStack(spacing:13) {
                 Image(systemName:item.symbol).font(.system(size:16,weight:.medium))
+                    .scaleEffect(store.animations && !reduce && hovering == item ? 1.12 : 1)
                     .foregroundStyle(.linearGradient(colors:[.white, active ? item.tint : .white.opacity(0.58)],startPoint:.top,endPoint:.bottom))
                     .shadow(color:active ? item.tint.opacity(0.6) : .black.opacity(0.35),radius:active ? 6 : 1,y:2)
                     .frame(width:21)
@@ -134,7 +145,9 @@ struct Sidebar: View {
                 .background(.white.opacity(active ? 0.135 : (hovering == item ? 0.075 : 0)),in:RoundedRectangle(cornerRadius:14))
                 .overlay(RoundedRectangle(cornerRadius:14).stroke(.white.opacity(active ? 0.17 : 0)))
                 .contentShape(Rectangle())
-        }.buttonStyle(.plain).onHover { on in
+        }.buttonStyle(.plain)
+        .animation(store.animations && !reduce ? .easeOut(duration: 0.16) : nil, value: hovering == item)
+        .onHover { on in
             if on { hovering = item } else if hovering == item { hovering = nil }
         }
             .accessibilityLabel(item.rawValue).accessibilityAddTraits(active ? .isSelected : []).help(item.rawValue)

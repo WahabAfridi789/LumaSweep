@@ -32,6 +32,17 @@ struct Family: Identifiable {
     let id: String
     let files: [Entry]
     let size: Int64
+    let selectableCount: Int
+    // Never a display row, thumbnail source, search hit or cleanup candidate.
+    let excludedReference: Entry?
+
+    init(id: String, files: [Entry], excludedReference: Entry? = nil) {
+        self.id = id
+        self.files = files
+        self.excludedReference = excludedReference
+        size = files.reduce(0) { $0 + $1.size }
+        selectableCount = files.reduce(0) { $0 + ($1.selectable ? 1 : 0) }
+    }
 }
 
 struct FileQuery: Equatable {
@@ -40,12 +51,25 @@ struct FileQuery: Equatable {
     let folder: String?
     let order: Order
     let text: String
+    // A nil category usually means the whole page. The combined large/old
+    // view is narrower, excluding installers and comparison-only matches.
+    var largeOrOldOnly = false
+    var fileType: ClutterType = .all
+    var filtersType: Bool {
+        page == .files && (largeOrOldOnly || kind?.largeOrOld == true) && fileType != .all
+    }
 }
 
 typealias FolderTotal = (key:String,value:Int64)
 struct RowSet {
     var indices: [Int] = []
     var folders: [FolderTotal] = []
+    var size: Int64 = 0
+
+    mutating func append(_ index: Int, size: Int64) {
+        indices.append(index)
+        self.size += size
+    }
 }
 
 // Immutable, constructed on the scan worker before a single publication to the UI.
@@ -58,6 +82,7 @@ final class Catalog: @unchecked Sendable {
     private var offsets = [String:Int]()
     private var perKind = [Kind:RowSet]()
     private var perPage = [Page:RowSet]()
+    private var largeOrOld = RowSet()
     private var folders = [Int:String]()
     private var clusters = [Kind:[Family]]()
     private var sortedChildren = [String:[String]]()
@@ -68,11 +93,16 @@ final class Catalog: @unchecked Sendable {
         var sums = [Kind:[String:Int64]]()
         for (i,item) in source.items.enumerated() {
             if i % 1024 == 0 && Task.isCancelled { return }
-            guard offsets.updateValue(i,forKey:item.path) == nil else { continue }
+            // Keep lookups, display rows and cleanup plans on the same record.
+            guard offsets[item.path] == nil else { continue }
+            offsets[item.path] = i
             stats.record(item)
-            perPage[Self.pages[item.kind]!,default:RowSet()].indices.append(i)
-            perKind[item.kind,default:RowSet()].indices.append(i)
-            if let k = item.primary, k != item.kind { perKind[k,default:RowSet()].indices.append(i) }
+            perPage[Self.pages[item.kind]!,default:RowSet()].append(i, size:item.size)
+            perKind[item.kind,default:RowSet()].append(i, size:item.size)
+            if let k = item.primary, k != item.kind { perKind[k,default:RowSet()].append(i, size:item.size) }
+            if item.kind.largeOrOld || item.primary?.largeOrOld == true {
+                largeOrOld.append(i, size:item.size)
+            }
             if let folder = item.group(in:layout) {
                 folders[i] = folder
                 sums[item.kind,default:[:]][folder,default:0] += item.size
@@ -87,8 +117,8 @@ final class Catalog: @unchecked Sendable {
         for cluster in source.clusters where !cluster.paths.isEmpty {
             if Task.isCancelled { return }
             let files = cluster.paths.compactMap { entry($0) }
-            guard files.count > 1 else { continue }
-            clusters[cluster.kind,default:[]].append(Family(id:cluster.id,files:files,size:files.reduce(0){$0 + $1.size}))
+            guard files.count > 1, files[0].id == cluster.paths[0], files[0].match?.keep == true else { continue }
+            clusters[cluster.kind,default:[]].append(Family(id:cluster.id, files:files))
         }
         for k in [Kind.duplicate,.similar] {
             clusters[k]?.sort { $0.size == $1.size ? $0.id < $1.id : $0.size > $1.size }
@@ -113,7 +143,9 @@ final class Catalog: @unchecked Sendable {
     }
     func plan(for selection: Selection) -> Plan {
         let selected = selection.selected
-        if selected.count > report.items.count / 5 { return selection.plan(report.items) }
+        if offsets.count == report.items.count, selected.count > report.items.count / 5 {
+            return selection.plan(report.items)
+        }
         let files = selected.compactMap { offsets[$0] }.sorted().map { report.items[$0] }
         return selection.plan(files)
     }
@@ -129,6 +161,7 @@ final class Catalog: @unchecked Sendable {
     }
 
     func base(_ query: FileQuery) -> RowSet {
+        if query.page == .files, query.largeOrOldOnly { return largeOrOld }
         if let kind = query.kind { return perKind[kind] ?? RowSet() }
         return perPage[query.page] ?? RowSet()
     }
@@ -142,11 +175,20 @@ final class Catalog: @unchecked Sendable {
             }
             if !result.folders.isEmpty { result.folders = grouped(result.indices) }
         }
-        if query.folder != nil || !text.isEmpty {
-            result.indices = try result.indices.filter {
+        let byType = query.filtersType
+        if byType || query.folder != nil || !text.isEmpty {
+            result.indices = try result.indices.filter { index in
                 try Task.checkCancellation()
-                return (query.folder == nil || folders[$0] == query.folder)
-                    && (text.isEmpty || report.items[$0].path.localizedCaseInsensitiveContains(text))
+                let path = report.items[index].path
+                return (query.folder == nil || folders[index] == query.folder)
+                    && (!byType || ClutterType.classify(path) == query.fileType)
+                    && (text.isEmpty || path.localizedCaseInsensitiveContains(text))
+            }
+        }
+        if byType || query.folder != nil || !text.isEmpty || !excluded.isEmpty {
+            result.size = try result.indices.reduce(0) { total, index in
+                try Task.checkCancellation()
+                return total + report.items[index].size
             }
         }
         switch query.order {
@@ -173,9 +215,17 @@ final class Catalog: @unchecked Sendable {
         if !text.isEmpty || !excluded.isEmpty {
             result = try result.compactMap { group in
                 try Task.checkCancellation()
-                let files = group.files.filter { !excluded.contains($0.id) }
-                guard !files.isEmpty, text.isEmpty || files.contains(where:{$0.path.localizedCaseInsensitiveContains(text)}) else { return nil }
-                return Family(id:group.id,files:files,size:files.reduce(0){$0 + $1.size})
+                let reference = group.files[0]
+                let hidden = excluded.contains(reference.id)
+                let files = try group.files.filter {
+                    try Task.checkCancellation()
+                    return !excluded.contains($0.id)
+                }
+                // Preserve the original reference identity. Never promote a copy
+                // or include an excluded path in the group's byte count.
+                guard files.count > 1 || (hidden && files.first?.selectable == true) else { return nil }
+                guard text.isEmpty || files.contains(where:{$0.path.localizedCaseInsensitiveContains(text)}) else { return nil }
+                return Family(id:group.id, files:files, excludedReference:hidden ? reference : nil)
             }
         }
         if order == .size && excluded.isEmpty { return result }

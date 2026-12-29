@@ -9,7 +9,7 @@ struct Surface: View {
         case .apps: return [0x1d3981,0x090f36,0x3556d8,0x3d2591]
         case .space: return [0x180d40,0x1b093d,0x361887,0x6414ab]
         case .login: return [0x742b45,0x351120,0xb85231,0xb35c25]
-        default: return [0x441573,0x0a033d,0x9125a3,0x6523ab]
+        default: return [0x171636,0x0D0D29,0x3E4095,0x542693]
         }
     }
     var body: some View {

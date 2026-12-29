@@ -4,7 +4,11 @@ import Darwin
 
 enum Guardrails {
     static func project(_ fd: Int32, cancelled: () -> Bool = { Task.isCancelled }) throws -> Bool {
-        for marker in [".git",".hg",".svn","Package.swift","package.json","Cargo.toml","go.mod","pyproject.toml","pom.xml","build.gradle","Podfile","CMakeLists.txt",".idea","composer.json","Gemfile"] {
+        for marker in [
+            ".git", ".hg", ".svn", "Package.swift", "package.json", "Cargo.toml", "go.mod", "pyproject.toml",
+            "pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle.kts", "pubspec.yaml",
+            "project.godot", "Podfile", "CMakeLists.txt", ".idea", "composer.json", "Gemfile"
+        ] {
             var st = stat()
             if fstatat(fd,marker,&st,AT_SYMLINK_NOFOLLOW) == 0 { return true }
             if errno != ENOENT { throw SafeFS.failure() }
@@ -48,6 +52,7 @@ enum Guardrails {
 }
 
 struct Inventory {
+    private struct FileIdentity: Hashable { let device: dev_t; let inode: ino_t }
     let policy: Policy
     let device: dev_t
     let appFound: (String) -> Bool
@@ -80,9 +85,13 @@ struct Inventory {
         report.space = SpaceIndex()
         var last = Date.distantPast
         var stale = [Entry]()
+        // A folder row is meaningful on its own even when another folder
+        // shares a file with it. The overview counts that file once overall.
+        var lastRowForLink = [FileIdentity: Int]()
+        var rowNumber = 0
         let threshold = policy.now.addingTimeInterval(-30*86400)
         var phase = ""
-        var markedProject = false
+        var protectedProject = false
         var rootBlocked = false
         var staleLimited = false
         func warn(_ path: String,_ message: String) {
@@ -107,12 +116,12 @@ struct Inventory {
                 do {
                     let marked = try Guardrails.project(fd,cancelled:cancelled)
                     if checkRoot { rootBlocked = marked }
-                    if checkProject { markedProject = marked }
+                    if checkProject && marked { protectedProject = true }
                 } catch is CancellationError { throw CancellationError() }
                 catch {
                     // Incomplete access must prevent any moves under this tree.
                     if checkRoot { rootBlocked = true }
-                    if checkProject { markedProject = true }
+                    if checkProject { protectedProject = true }
                     warn(path,error.localizedDescription)
                 }
             }
@@ -126,12 +135,26 @@ struct Inventory {
                 var val = ptr.pointee
                 let n = Int(val.d_namlen)
                 guard let name = withUnsafeBytes(of:&val.d_name,{String(bytes:$0.prefix(n),encoding:.utf8)}),
-                      !name.hasPrefix("."), !name.contains("/"), name.rangeOfCharacter(from:.controlCharacters) == nil else { continue }
+                      !name.contains("/"), name.rangeOfCharacter(from:.controlCharacters) == nil else {
+                    if checkProject { protectedProject = true }
+                    continue
+                }
+                if name == "." || name == ".." { continue }
+                if !checkProject && name.hasPrefix(".") { continue }
                 let location = path + "/" + name
                 do {
                     let st = try SafeFS.child(name,in:fd)
                     guard st.device == base.device, (st.regular || st.directory),
-                          st.flags & UInt32(SF_DATALESS | UF_HIDDEN | UF_DATAVAULT) == 0 else { continue }
+                          st.flags & UInt32(SF_DATALESS | UF_HIDDEN | UF_DATAVAULT) == 0 else {
+                        if checkProject { protectedProject = true }
+                        continue
+                    }
+                    // Never suggest a stale sibling when hidden work is recent or
+                    // a hidden subtree cannot be checked. Don't descend into it.
+                    if name.hasPrefix(".") {
+                        if st.directory || st.date > threshold { protectedProject = true }
+                        continue
+                    }
                     count += 1
                     if count % 512 == 0, Date().timeIntervalSince(last) > 0.15 {
                         last = Date()
@@ -147,8 +170,14 @@ struct Inventory {
         func measure(_ path: String, _ st: Fingerprint, _ parent: ino_t, in directory: String, root: String,
                      depth: Int, developer: Bool, latest: inout Date) throws -> Int64 {
             latest = max(latest,st.date)
-            let eligibleTree = developer && !isBusy && !rootBlocked && !markedProject && latest <= threshold
+            let eligibleTree = developer && !isBusy && !rootBlocked && !protectedProject && latest <= threshold
             if st.regular {
+                if st.links > 1 {
+                    let link = FileIdentity(device: st.device, inode: st.inode)
+                    if let prior = lastRowForLink.updateValue(rowNumber, forKey: link) {
+                        return prior == rowNumber ? 0 : st.size
+                    }
+                }
                 map.add(path,in:directory,size:st.size,root:root)
                 if eligibleTree && policy.classify(path,st) == .generated {
                     if stale.count < 20_000 {
@@ -165,14 +194,15 @@ struct Inventory {
         }
 
         func summarize(_ path: String, _ st: Fingerprint, _ parent: ino_t, kind: Kind, root: String) throws {
+            rowNumber += 1
             let dev = kind == .builds || kind == .modules
             var latest = Date.distantPast
             let start = stale.count
             let failures = notes.count
-            markedProject = false
+            protectedProject = false
             let directory = st.regular ? (path as NSString).deletingLastPathComponent : root
             let size = try measure(path,st,parent,in:directory,root:root,depth:0,developer:dev,latest:&latest)
-            let active = latest > threshold || isBusy || markedProject || rootBlocked || failures != notes.count || notes.count == 150
+            let active = latest > threshold || isBusy || protectedProject || rootBlocked || failures != notes.count || notes.count == 150
             if active { stale.removeLast(stale.count-start) }
             guard size > 0 else { return }
             var reason = policy.explanation(kind)
@@ -212,7 +242,7 @@ struct Inventory {
                     map.add(path,in:root,size:st.size,root:root)
                     return
                 }
-                let group: Kind = name.contains("ModuleCache") ? .modules : kind
+                let group: Kind = kind == .builds && name == "ModuleCache.noindex" ? .modules : kind
                 try summarize(path,st,p,kind:group,root:root)
             }
         }

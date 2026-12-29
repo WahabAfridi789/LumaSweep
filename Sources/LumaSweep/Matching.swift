@@ -42,7 +42,7 @@ enum CheckedRead {
     }
     static func same(_ entry: Entry, path: String, stamp: Fingerprint,
                      cancelled: () -> Bool = { Task.isCancelled }) throws -> Bool {
-        guard entry.size == stamp.size, entry.stamp.inode != stamp.inode else { return false }
+        guard entry.stamp.size == stamp.size, entry.stamp.inode != stamp.inode else { return false }
         return try withFile(entry.path,entry.stamp) { a in
             try withFile(path,stamp) { b in
                 var count: Int64 = 0
@@ -75,7 +75,10 @@ enum CheckedRead {
         ["jpg","jpeg","heif","heic","tiff","tif","webp","png","bmp","gif","avif"].contains((path as NSString).pathExtension.lowercased())
     }
     static func preview(_ file: Entry, pixels: Int) throws -> CGImage {
-        let contents = try data(file.path,file.stamp,limit:64_000_000)
+        try preview(file.path, stamp:file.stamp, pixels:pixels)
+    }
+    static func preview(_ path: String, stamp: Fingerprint, pixels: Int) throws -> CGImage {
+        let contents = try data(path,stamp,limit:64_000_000)
         let options: [CFString:Any] = [kCGImageSourceCreateThumbnailFromImageAlways:true,
             kCGImageSourceThumbnailMaxPixelSize:pixels, kCGImageSourceCreateThumbnailWithTransform:true,
             kCGImageSourceShouldCacheImmediately:true]
@@ -93,7 +96,10 @@ struct ImageSignature {
     let edges: UInt64
 
     init(_ file: Entry) throws {
-        let image = try CheckedRead.preview(file,pixels:80)
+        try self.init(path:file.path, stamp:file.stamp)
+    }
+    init(path: String, stamp: Fingerprint) throws {
+        let image = try CheckedRead.preview(path,stamp:stamp,pixels:80)
         ratio = Double(image.width)/Double(image.height)
         var raw = [UInt8](repeating:0,count:16*16*4)
         let ok = raw.withUnsafeMutableBytes { storage -> Bool in
@@ -207,13 +213,17 @@ struct Matching {
         for (index,file) in images.prefix(6000).enumerated() {
             if cancelled() { throw CancellationError() }
             update("Comparing images · \(index+1) of \(min(6000,images.count))")
+            if cancelled() { throw CancellationError() }
             do {
                 let code = try autoreleasepool { try ImageSignature(file) }
+                if cancelled() { throw CancellationError() }
                 if let first = leaders.first(where:{code.resembles($0.1)})?.0 {
                     families[first.id,default:[first]].append(file)
                 } else { leaders.append((file,code)) }
-            } catch { report.warn(file.path,error.localizedDescription) }
+            } catch is CancellationError { throw CancellationError() }
+            catch { report.warn(file.path,error.localizedDescription) }
         }
+        if cancelled() { throw CancellationError() }
         for family in families.values {
             let first = family[0]
             groups.append(Cluster(kind:.similar,paths:family.map(\.path)))

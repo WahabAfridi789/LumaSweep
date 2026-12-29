@@ -25,6 +25,9 @@ struct Policy {
         "sqlite","sqlite3","db","db3","realm","mdb","sql","bak","bkp","backup","alias","icloud",
         "lock","lck","partial","crdownload","download","part","webloc","bookmark"
     ]
+    private static let archiveExtensions: Set<String> = [
+        "zip","7z","tar","rar","gz","gzip","xz","bz2","bzip2","tgz","zst","zstd","lz4","lzma"
+    ]
     private static let documents: Set<String> = [
         "txt","rtf","pdf","doc","docx","odt","xls","xlsx","csv","ppt","pptx","md",
         "jpg","jpeg","heic","png","raw","tiff","mov","mp4","m4a","wav","mp3","psd",
@@ -38,16 +41,18 @@ struct Policy {
               !s.hasPrefix("onedrive - "), !s.hasPrefix("dropbox ("),
               !s.hasPrefix("id_rsa"), !s.hasPrefix("id_ed25519"), !s.hasPrefix("id_ecdsa"), !s.hasPrefix("id_dsa"),
               !s.hasSuffix("-wal"), !s.hasSuffix("-shm"), !s.hasSuffix("-journal"),
-              !blockedDirs.contains(s), !protectedExtensions.contains((s as NSString).pathExtension)
+              !blockedDirs.contains(s)
         else { return false }
         // A backup can be a directory such as “Phone Backups” or “ProjectBackups”,
         // as well as an archive with a date suffix. Avoid regex work on ordinary names.
         if s.contains("backup"), s.range(of:"backups?([^a-z]|$)",options:.regularExpression) != nil { return false }
-        if s.hasSuffix(".gz") || s.hasSuffix(".zip") || s.hasSuffix(".xz") || s.hasSuffix(".bz2") {
-            let original = (s as NSString).deletingPathExtension as NSString
-            if protectedExtensions.contains(original.pathExtension) { return false }
+        var original = s as NSString
+        var ext = original.pathExtension
+        while archiveExtensions.contains(ext) {
+            original = original.deletingPathExtension as NSString
+            ext = original.pathExtension
         }
-        return true
+        return !protectedExtensions.contains(ext)
     }
 
     func relative(_ path: String, to root: String) -> [String]? {
@@ -77,7 +82,9 @@ struct Policy {
         switch area {
         case .caches:
             if ["temp", "tmp"].contains(ext), age >= 2 { return .temp }
-            if age >= 7, !Self.documents.contains(ext) { return .cache }
+            // Compressed caches may wrap personal documents or entire folders.
+            // Recognized rotated logs remain eligible under the separate log rule.
+            if age >= 7, !Self.documents.contains(ext), !Self.archiveExtensions.contains(ext) { return .cache }
         case .logs:
             let lower = name.lowercased()
             if age >= 7, ["ips","log","crash","hang","spin"].contains(ext) ||

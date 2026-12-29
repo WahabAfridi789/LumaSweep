@@ -195,6 +195,11 @@ struct Selection {
     private(set) var byKind = [Kind:Int]()
     private(set) var byGroup = [String:Int]()
 
+    init(exclusions: Set<String> = []) {
+        self.exclusions = exclusions
+        if !exclusions.isEmpty { exclusionVersion = 1 }
+    }
+
     private mutating func check(_ file: Entry, _ include: Bool) {
         guard file.selectable, !exclusions.contains(file.id) else { return }
         let delta = include ? 1 : -1

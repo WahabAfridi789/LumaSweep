@@ -205,6 +205,9 @@ struct FolderScanner {
                     if personal, policy.criteria.compare, st.size > Int64(policy.criteria.minimumKB)*1000 {
                         if candidates.count < 40_000 {
                             candidates.append(Entry(path:location,kind:.duplicate,reason:"",stamp:st,parent:parent.inode,primary:proposed))
+                            // Matches have a separate budget. Wait for verification before
+                            // spending a regular result slot on an old or large file.
+                            continue
                         } else { comparisonLimited = true }
                     }
                     if policy.criteria.deep, proposed == .agent || proposed == .leftover {
@@ -248,7 +251,14 @@ struct FolderScanner {
         }).evaluate(candidates,report:&report)
         if cancelled() { throw CancellationError() }
         let keys = Set(matches.map(\.path))
-        var result = keys.isEmpty ? biggest.heap : biggest.heap.filter { !keys.contains($0.path) }
+        for candidate in candidates {
+            if cancelled() { throw CancellationError() }
+            if let kind = candidate.primary, !keys.contains(candidate.path) {
+                biggest.add(Entry(path:candidate.path,kind:kind,reason:policy.explanation(kind),
+                                  stamp:candidate.stamp,parent:candidate.parent))
+            }
+        }
+        var result = biggest.heap
         biggest.heap = []
         report.items = []
         result.append(contentsOf:matches)

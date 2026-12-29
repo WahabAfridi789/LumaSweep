@@ -91,6 +91,15 @@ final class LensInteractionTests: XCTestCase {
 
     @MainActor func testHostedHoverAcrossFourteenFolders() async throws {
         guard ProcessInfo.processInfo.environment["LUMA_BENCH_UI"] == "1" else { return }
+        let before = UserDefaults.standard.object(forKey: "lensLayout")
+        defer { UserDefaults.standard.set(before, forKey: "lensLayout") }
+        for layout in LensLayout.allCases {
+            UserDefaults.standard.set(layout.rawValue, forKey: "lensLayout")
+            try await measureHover(layout)
+        }
+    }
+
+    @MainActor private func measureHover(_ layout: LensLayout) async throws {
         _ = NSApplication.shared
         let store = Store(layout: HomeLayout(home:"/Sample"))
         var report = Report()
@@ -112,6 +121,7 @@ final class LensInteractionTests: XCTestCase {
         view.frame = frame
         let window = NSWindow(contentRect:frame,styleMask:.borderless,backing:.buffered,defer:false)
         window.contentView = view
+        defer { window.contentView = nil }
         view.layoutSubtreeIfNeeded()
         try await Task.sleep(for:.milliseconds(450))
         let rows = LensRows(try XCTUnwrap(store.catalog),parent:map.root)
@@ -123,7 +133,10 @@ final class LensInteractionTests: XCTestCase {
         for i in 0..<56 {
             let index = i % 14
             let start = DispatchTime.now().uptimeNanoseconds
-            store.lensHover.track(frames[index].point, frames:frames, nodes:nodes)
+            switch layout {
+            case .bubbles: store.lensHover.track(frames[index].point, frames:frames, nodes:nodes)
+            case .treemap: store.lensHover.tile(nodes[index].path, inside: true)
+            }
             view.layoutSubtreeIfNeeded()
             layoutTimes.append(Double(DispatchTime.now().uptimeNanoseconds - start)/1e6)
             view.displayIfNeeded()
@@ -133,8 +146,8 @@ final class LensInteractionTests: XCTestCase {
         }
         timings.sort()
         layoutTimes.sort()
-        print("BENCH hosted hover layout n=56 median=\(layoutTimes[28])ms p95=\(layoutTimes[53])ms")
-        print("BENCH hosted hover layout+forced display n=56 median=\(timings[28])ms p95=\(timings[53])ms max=\(timings[55])ms")
+        print("BENCH hosted \(layout.rawValue) hover layout n=56 median=\(layoutTimes[28])ms p95=\(layoutTimes[53])ms")
+        print("BENCH hosted \(layout.rawValue) hover layout+forced display n=56 median=\(timings[28])ms p95=\(timings[53])ms max=\(timings[55])ms")
         XCTAssertTrue(store.selection.selected.isEmpty)
     }
 }
