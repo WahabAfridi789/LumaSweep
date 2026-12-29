@@ -46,8 +46,9 @@ struct RootView: View {
     var body: some View {
         let motion = !reduce && store.animations
         ZStack {
-            Surface(page:store.page).id(store.page).transition(.opacity)
-                .animation(motion ? .easeOut(duration:0.19) : nil,value:store.page)
+            // Keep a single background. Crossfading two full-screen gradient
+            // stacks is unnecessary behind the opaque results browser.
+            Surface(page:store.page)
             HStack(spacing: 0) {
                 Sidebar().frame(width: store.compact ? 72 : 210).disabled(store.busy)
                 Group {
@@ -239,13 +240,17 @@ private struct MoveReadout: View {
 // Never tween the split layout, lists, text wrapping or sidebar width.
 struct Reveal: ViewModifier {
     let motion: Bool
-    @State private var ready = false
+    @State private var ready: Bool
+    init(motion: Bool) {
+        self.motion = motion
+        _ready = State(initialValue: !motion)
+    }
     func body(content: Content) -> some View {
         content.opacity(ready || !motion ? 1 : 0.72)
             .offset(y:ready || !motion ? 0 : 5)
             .onAppear {
-                if motion { withAnimation(.easeOut(duration:0.17)) { ready = true } }
-                else { ready = true }
+                guard !ready else { return }
+                withAnimation(motion ? .easeOut(duration:0.17) : nil) { ready = true }
             }
     }
 }

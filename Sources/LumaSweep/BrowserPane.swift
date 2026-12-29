@@ -2,7 +2,6 @@ import SwiftUI
 import ServiceManagement
 
 struct BrowserPane: View {
-    @Environment(\.accessibilityReduceMotion) var reduce
     @EnvironmentObject var store: Store
     var body: some View {
         VStack(spacing:0) {
@@ -17,7 +16,7 @@ struct BrowserPane: View {
                 if store.report == nil || (store.page == .files && !store.folderIsCurrent) {
                     start
                 } else if [.cleanup,.apps,.files].contains(store.page) {
-                    DeferredContent { Manager().id(store.page) }.id(store.page)
+                    DeferredContent { Manager() }.id(store.page)
                 } else {
                     Results()
                 }
@@ -59,7 +58,7 @@ struct BrowserPane: View {
                     .help("Rescan all enabled areas. A completed scan clears selections.")
             }
         }.padding(.horizontal,22).padding(.vertical,20)
-            .modifier(Reveal(motion:store.animations && !reduce)).id(store.page)
+            .id(store.page)
     }
     var folderBar: some View {
         VStack(alignment:.leading,spacing:10) {
@@ -330,7 +329,7 @@ private struct FolderChoice: View {
                 .contentShape(Rectangle())
         }.buttonStyle(.plain).help(folder.key)
             .onHover { hovered = $0 }
-            .onDisappear { hovered = false }
+            .onDisappear { if hovered { hovered = false } }
     }
 }
 
@@ -421,7 +420,7 @@ private struct FileDetails: View, Equatable {
                 .animation(motion ? .easeOut(duration:0.12) : nil, value:hovered))
             .contentShape(Rectangle())
             .onHover { hovered = $0 }
-            .onDisappear { hovered = false }
+            .onDisappear { if hovered { hovered = false } }
             .contextMenu { actions }
     }
 

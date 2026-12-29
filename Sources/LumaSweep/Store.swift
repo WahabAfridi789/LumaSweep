@@ -95,12 +95,13 @@ final class Picks: ObservableObject {
 @MainActor
 final class Store: ObservableObject {
     @Published var page: Page = .home {
-        didSet {
-            if !search.isEmpty { search = "" }
-            if filter != nil { filter = nil }
-            if group != nil { group = nil }
-            if pageIndex != 0 { pageIndex = 0 }
-        }
+        didSet { if page != oldValue { resetQuery() } }
+    }
+    private func resetQuery() {
+        if !search.isEmpty { search = "" }
+        if filter != nil { filter = nil }
+        if group != nil { group = nil }
+        if pageIndex != 0 { pageIndex = 0 }
     }
     @Published var panel: Panel? {
         didSet { if oldValue == .confirm && panel != .confirm { pending = Plan(items:[]) } }
@@ -137,14 +138,9 @@ final class Store: ObservableObject {
     func reset() {
         comparison = ScanComparison()
         afterCleanup = false
-        selection.clear()
         report = nil
-        lastScan = nil
-        pending = Plan(items:[])
-        pageIndex = 0
-        filter = nil
-        group = nil
-        search = ""
+        if lastScan != nil { lastScan = nil }
+        resetQuery()
     }
     @Published var error: String?
     @Published var disk: Disk?
@@ -201,8 +197,8 @@ final class Store: ObservableObject {
     private func install(_ next: Catalog?) {
         closeFolderMap()
         let old = catalog
-        selection.clear()
-        pending = Plan(items:[])
+        if !selection.selected.isEmpty { selection.clear() }
+        if !pending.items.isEmpty { pending = Plan(items:[]) }
         stats = next?.statistics(excluding:selection.exclusions) ?? Statistics()
         catalog = next
         // Release large retained buffers away from the event loop.
@@ -216,10 +212,10 @@ final class Store: ObservableObject {
     private(set) var movingTotal = 0
     @Published var stopping = false
     @Published var outcome: Outcome?
-    @Published var search = "" { didSet { pageIndex = 0 } }
-    @Published var group: String? { didSet { pageIndex = 0 } }
-    @Published var filter: Kind? { didSet { pageIndex = 0 } }
-    @Published var order = Order.size { didSet { pageIndex = 0 } }
+    @Published var search = "" { didSet { if pageIndex != 0 { pageIndex = 0 } } }
+    @Published var group: String? { didSet { if pageIndex != 0 { pageIndex = 0 } } }
+    @Published var filter: Kind? { didSet { if pageIndex != 0 { pageIndex = 0 } } }
+    @Published var order = Order.size { didSet { if pageIndex != 0 { pageIndex = 0 } } }
     @Published var pageIndex = 0
     @Published var approval: Bool?
     @Published var login: SMAppService.Status = .notFound
@@ -268,12 +264,16 @@ final class Store: ObservableObject {
         picks.value = Selection(exclusions: saved.paths)
     }
     func refresh() {
-        do { disk = try Disk.read(home: layout.home); diskIssue = nil }
-        catch {
-            disk = nil
-            diskIssue = error.localizedDescription
+        do {
+            let next = try Disk.read(home: layout.home)
+            if next.total != disk?.total || next.free != disk?.free { disk = next }
+            if diskIssue != nil { diskIssue = nil }
+        } catch {
+            if disk != nil { disk = nil }
+            if diskIssue != error.localizedDescription { diskIssue = error.localizedDescription }
         }
-        login = loginHooks.status()
+        let status = loginHooks.status()
+        if status != login { login = status }
     }
     func record(_ message: String) {
         let time = Date().formatted(date: .omitted, time: .shortened)
@@ -422,11 +422,8 @@ final class Store: ObservableObject {
         afterCleanup = false
         comparison.record(.init(report: prepared.report, stats: stats), scope: settings,
                           exclusions: selection.exclusionVersion)
-        lastScan = settings
-        pageIndex = 0
-        filter = nil
-        group = nil
-        search = ""
+        if lastScan != settings { lastScan = settings }
+        resetQuery()
     }
     func stop() {
         guard busy, !stopping else { return }
@@ -506,8 +503,7 @@ final class Store: ObservableObject {
         install(updated)
         if !result.moved.isEmpty { afterCleanup = true }
         cue(result.stopped ? .stop : (result.failures.isEmpty ? .moved : .attention))
-        pageIndex = 0
-        selection.clear()
+        if pageIndex != 0 { pageIndex = 0 }
         refresh()
         record("Moved \(result.moved.count) files to Trash. \(result.failures.count) failed." + (result.stopped ? " Stopped early." : ""))
         panel = .receipt

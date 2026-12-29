@@ -349,7 +349,13 @@ struct SpaceLens: View {
                         Text("Right-click for actions").font(.caption).foregroundStyle(.secondary).fixedSize()
                     }
                 }
-                Text(node.path).lineLimit(2).truncationMode(.middle).textSelection(.enabled).font(.caption)
+                // Avoid creating and updating a selectable text host for every
+                // pointer event. Click a file to keep its path selectable.
+                if focused == node.path {
+                    Text(node.path).lineLimit(2).truncationMode(.middle).textSelection(.enabled).font(.caption)
+                } else {
+                    Text(node.path).lineLimit(2).truncationMode(.middle).font(.caption)
+                }
                 Text(file?.reason ?? node.storageNote ?? (node.directory ? (index.children[node.path]?.isEmpty == false ? "Open this folder to explore its contents." : "Summarized folder. Show in Finder for details.") : "This item is for storage review only."))
                     .foregroundStyle(.secondary).font(.caption).lineLimit(2)
             }
