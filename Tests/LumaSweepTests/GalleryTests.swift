@@ -22,16 +22,20 @@ final class GalleryTests: XCTestCase {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         _ = NSApplication.shared
         let store = Store(layout: layout, loginHooks: LoginHooks(status: { .notRegistered }, change: { _ in XCTFail() }))
-        let previous = UserDefaults.standard.object(forKey: "motion")
         let previousLayout = UserDefaults.standard.object(forKey: "lensLayout")
         defer {
-            UserDefaults.standard.set(previous, forKey: "motion")
             UserDefaults.standard.set(previousLayout, forKey: "lensLayout")
         }
         UserDefaults.standard.set("bubbles", forKey: "lensLayout")
         store.animations = ProcessInfo.processInfo.environment["LUMA_MINIMUM_SIZE"] == "1"
         store.disk = Disk(total: 500_000_000_000, free: 148_000_000_000)
         try await capture("welcome", store: store, in: directory)
+        store.login = .notRegistered
+        for section in SettingsSection.allCases {
+            store.openSettings(section)
+            try await capture(section == .general ? "settings" : "settings-\(section.symbol)", store: store, in: directory)
+        }
+        store.closeSettings()
         store.criteria = Criteria(folder: layout.home + "/Downloads")
         let report = sampleReport(store.criteria)
         var prior = report
@@ -48,7 +52,12 @@ final class GalleryTests: XCTestCase {
         try await capture("login", store: store, in: directory)
         store.navigate(.cleanup)
         store.selection.bulk(Array(report.items.prefix(2)), include: true)
+        store.projectSize = "140"
         try await capture("cleanup", store: store, in: directory)
+        store.openSettings(.storage)
+        try await capture("planner", store: store, in: directory)
+        store.closeSettings()
+        store.projectSize = ""
 
         store.selection.clear()
         store.navigate(.files)
