@@ -124,7 +124,11 @@ struct BrowserPane: View {
 
     var activity: some View {
         VStack(alignment:.leading,spacing:14) {
-            Text("This session only").font(.headline)
+            HStack {
+                Text("This session only").font(.headline)
+                Spacer()
+                Button("Cleanup History & Undo") { store.showTool(.recovery) }
+            }
             if store.outcome != nil { Button("Last cleanup details") { store.panel = .receipt } }
             if store.history.isEmpty { Text("Run a scan to see activity here.").foregroundStyle(.secondary) }
             ScrollView {

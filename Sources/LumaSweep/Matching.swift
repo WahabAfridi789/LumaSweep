@@ -143,7 +143,7 @@ struct Matching {
     let progress: (String) -> Void
 
     // A group always retains its first file. Exact copies have precedence over visual matches.
-    func evaluate(_ candidates: [Entry], report: inout Report) throws -> [Entry] {
+    func evaluate(_ candidates: [Entry], report: inout Report, exactOnly: Bool = false) throws -> [Entry] {
         var records: [String:MatchLink] = [:]
         var groups: [Cluster] = []
         // Buckets, digests and sort buffers only need offsets. Keep the checked
@@ -206,7 +206,7 @@ struct Matching {
                 for path in verified.dropFirst() { records[path] = copy }
             }
         }
-        var images = candidates.indices.filter {
+        var images = exactOnly ? [Int]() : candidates.indices.filter {
             let path = candidates[$0].path
             return CheckedRead.isPicture(path) && records[path]?.keep != false
         }

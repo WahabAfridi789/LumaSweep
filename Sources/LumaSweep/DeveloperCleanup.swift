@@ -395,6 +395,6 @@ struct DeveloperSweep {
         defer { close(last) }
         guard try SafeFS.info(last) == item.stamp else { throw changed }
         if cancelled() { throw CancellationError() }
-        try trash.move(URL(fileURLWithPath: item.path, isDirectory: true))
+        try trash.move(URL(fileURLWithPath: item.path, isDirectory: true), estimatedBytes: item.size)
     }
 }

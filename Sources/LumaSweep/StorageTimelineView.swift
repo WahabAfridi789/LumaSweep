@@ -2,10 +2,12 @@ import SwiftUI
 import Charts
 
 struct StorageTimelineView: View {
+    @EnvironmentObject private var store: Store
     @ObservedObject var timeline: StorageTimeline
     var sample = false
     @State private var days = 7
     @State private var showOptions = false
+    @State private var expanded = false
     @State private var confirmStop = false
     @State private var selectedDate: Date?
     private let mint = Color(hex: 0x8df5df)
@@ -31,7 +33,7 @@ struct StorageTimelineView: View {
             Spacer()
             Image(systemName: "chart.xyaxis.line").font(.system(size: 48)).foregroundStyle(mint)
             Text("Where did the space go?").font(.largeTitle.bold())
-            Text("Track free space hourly while LumaSweep runs. Add up to four folders to see which ones grow or refill after cleanup.")
+            Text("Track free space hourly while LumaSweep runs. Use Storage Guardian to spot sudden growth in downloads and caches, or add up to four folders of your own.")
                 .font(.title3).frame(maxWidth: 470)
             Button("Start Storage Timeline") { timeline.enable() }
                 .buttonStyle(.borderedProminent).controlSize(.large).tint(.indigo)
@@ -91,6 +93,7 @@ struct StorageTimelineView: View {
                     }.font(.callout).foregroundStyle(.secondary)
                 }
                 .padding(16).background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 18))
+                guardian(history)
                 HStack {
                     Text("Tracked folders").font(.title3.bold())
                     Spacer()
@@ -112,6 +115,57 @@ struct StorageTimelineView: View {
                 }
             }.padding(.horizontal, 4).padding(.vertical, 6)
         }
+    }
+
+    private func guardian(_ history: TimelineHistory) -> some View {
+        let trends = history.sourceTrends
+        let enabled = history.guardian == true
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Label("Storage Guardian", systemImage: "shield.lefthalf.filled")
+                    .font(.title3.bold()).foregroundStyle(mint)
+                Spacer()
+                if enabled && trends.count > 1 {
+                    Button(expanded ? "Show less" : "Show all (\(trends.count))") { expanded.toggle() }
+                        .buttonStyle(.plain)
+                }
+                Toggle("Monitor storage sources", isOn: Binding(get: { enabled }, set: { timeline.setGuardian($0) }))
+                    .labelsHidden().toggleStyle(.switch).controlSize(.small)
+                    .disabled(timeline.measuring)
+                    .help("Turning this off erases source readings. Your tracked folders are separate.")
+            }
+            if !enabled {
+                Text("Watch Downloads, Chrome, Homebrew and npm caches, and Xcode DerivedData for growth of 2 GB in 24 hours. Enable notifications in Options.")
+                    .foregroundStyle(.secondary)
+            } else if trends.isEmpty {
+                Text(timeline.measuring ? "Checking local sources…" : "No complete source readings yet. Use Measure Now to try again.")
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(trends.prefix(expanded ? trends.count : 1)) { trend in
+                    HStack(spacing: 12) {
+                        Image(systemName: trend.unusual ? "arrow.up.right.circle.fill" : "folder.fill")
+                            .foregroundStyle(trend.unusual ? Color.orange : mint)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(trend.source.name).font(.headline)
+                            if let time = trend.since {
+                                Text("Since " + time.formatted(date: .abbreviated, time: .shortened))
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        Spacer()
+                        Text(bytes(trend.size)).monospacedDigit()
+                        Text(trend.growth.map(ScanComparison.label) ?? "Baseline").monospacedDigit()
+                            .foregroundStyle(trend.unusual ? Color.orange : mint)
+                        Button("Review in Finder") { store.reveal(trend.source.path(store.layout)) }
+                    }
+                }
+            }
+            if enabled {
+                Text("Compared with the lowest prior reading in 24h. Missing, incomplete or oversized sources are skipped. Turning this off clears source history.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .padding(15).background(mint.opacity(0.09), in: RoundedRectangle(cornerRadius: 16))
     }
 
     private func sampleDescription(_ samples: [TimelinePoint]) -> String {
@@ -164,6 +218,9 @@ struct StorageTimelineView: View {
             Text(samples.last?.sizes[folder.id].map(bytes) ?? "Unavailable").monospacedDigit()
             Text(change.delta.map(ScanComparison.label) ?? "—").frame(width: 90, alignment: .trailing)
                 .monospacedDigit().foregroundStyle((change.delta ?? 0) > 0 ? Color.orange : mint)
+            Button { store.reveal(folder.path) } label: { Image(systemName: "magnifyingglass") }
+                .buttonStyle(.plain).help("Review in Finder")
+                .accessibilityLabel("Reveal \(folder.path) in Finder")
             Button { timeline.remove(folder.id) } label: { Image(systemName: "minus.circle") }
                 .buttonStyle(.plain).help("Stop tracking and forget this folder’s readings")
                 .accessibilityLabel("Forget \(folder.path)")
@@ -183,7 +240,7 @@ struct StorageTimelineView: View {
             Text("Shortening retention removes older readings immediately. Folder paths stay until you forget them.")
                 .font(.caption).foregroundStyle(.secondary)
             Toggle("Storage notifications", isOn: Binding(get: { history.alerts }, set: { timeline.setAlerts($0) }))
-            Text("At most once a day when free space drops below 10 GB or a folder grows by 2 GB between readings. Notifications omit folder names.")
+            Text("At most once a day when free space drops below 10 GB or growth reaches 2 GB between folder readings or within 24 hours for Guardian sources. Names stay private.")
                 .font(.caption).foregroundStyle(.secondary)
             Button("Stop and Clear History…", role: .destructive) {
                 showOptions = false
@@ -206,7 +263,7 @@ struct StorageTimelineView: View {
         let folders = ["Downloads", "Projects", "Library/Caches"].map {
             TimelineFolder(id: UUID(), path: "/Users/demo/" + $0, inode: 1, device: 1)
         }
-        var data = TimelineHistory(folders: folders)
+        var data = TimelineHistory(folders: folders, guardian: true)
         let now = Date()
         for i in 0...36 {
             let progress = Int64(i) * 200_000_000
@@ -215,7 +272,11 @@ struct StorageTimelineView: View {
             data.points.append(TimelinePoint(date: now.addingTimeInterval(Double(i - 36) * 14_400),
                 free: 93_000_000_000 - 2 * progress - transfer + cache, sizes: [
                     folders[0].id: 10_000_000_000 + transfer, folders[1].id: 17_000_000_000 + progress,
-                    folders[2].id: 6_000_000_000 + progress - cache]))
+                    folders[2].id: 6_000_000_000 + progress - cache], sources: [
+                    GuardianSource.xcode.rawValue: .init(device: 1, inode: 2, bytes: 4_100_000_000 + (i > 33 ? 3_200_000_000 : 0)),
+                    GuardianSource.chrome.rawValue: .init(device: 1, inode: 3, bytes: 900_000_000 + progress / 10),
+                    GuardianSource.downloads.rawValue: .init(device: 1, inode: 4, bytes: 10_000_000_000 + transfer)
+                ]))
         }
         return data
     }()

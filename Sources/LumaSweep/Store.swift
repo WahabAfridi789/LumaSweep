@@ -145,6 +145,8 @@ final class Store: ObservableObject {
     @Published var showingLoginItems = false
     var showingPerformance: Bool { activeTool == nil && page == .login && !showingLoginItems }
     let performance = PerformanceMonitor()
+    let updates: UpdateCenter
+    @Published var assistantTarget = "5"
     let timeline: StorageTimeline
     @Published private(set) var activeTool: MacTool?
     @Published var toolBusy = false
@@ -227,7 +229,7 @@ final class Store: ObservableObject {
         showingFolderChanges = openChanges && changes != nil
     }
     var lensCatalog: Catalog? { mapRoot == nil ? catalog : folderCatalog }
-    var mappingFolder: Bool { page == .space && mapRoot != nil }
+    var mappingFolder: Bool { activeTool == nil && page == .space && mapRoot != nil }
     var issueCatalog: Catalog? { mappingFolder ? folderCatalog : catalog }
     var issueReport: Report? { issueCatalog?.report }
     func closeFolderMap() {
@@ -309,6 +311,7 @@ final class Store: ObservableObject {
          exclusionDefaults: UserDefaults? = nil, preferences: UserDefaults? = nil) {
         let defaults = preferences ?? (layout == .current ? UserDefaults.standard : nil)
         self.preferences = defaults
+        self.updates = UpdateCenter(preferences: defaults, enabled: layout == .current)
         self.timeline = StorageTimeline(preferences: defaults)
         self.layout = layout
         self.mover = mover
@@ -442,6 +445,13 @@ final class Store: ObservableObject {
 
     func invalidatePersonal() {
         reset()
+    }
+
+    func scanForAssistant() {
+        guard canNavigate, activeTool == .assistant else { return }
+        navigate(.home)
+        scan()
+        activeTool = .assistant
     }
 
     func scan() { scan(compareFolder: false) }

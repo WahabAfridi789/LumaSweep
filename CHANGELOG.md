@@ -2,6 +2,17 @@
 
 Each release has a versioned Git tag and a [GitHub release](https://github.com/WahabAfridi789/LumaSweep/releases) with installation notes. GitHub links the changes to their merged pull requests.
 
+## 4.1.0 · 2026-12-30
+
+[DMG installer](https://github.com/WahabAfridi789/LumaSweep/releases/download/v4.1.0/LumaSweep-4.1.0-arm64.dmg) · [ZIP](https://github.com/WahabAfridi789/LumaSweep/releases/download/v4.1.0/LumaSweep-4.1.0-arm64.zip) · [Release notes](https://github.com/WahabAfridi789/LumaSweep/releases/tag/v4.1.0)
+
+- Set a recovery goal in Cleanup Assistant and review suggested temporary files, caches and logs.
+- Opt into Storage Guardian for hourly growth tracking in Downloads, Chrome, npm, Homebrew and Xcode.
+- Organize Downloads with protected duplicate references and verified external copies.
+- Inspect app leftovers and separately review eligible cache and log files before uninstalling.
+- Open Cleanup History to restore eligible unchanged files from Trash. Use Finder for apps and folders.
+- Check GitHub releases manually or enable daily checks. Verify signed installers before opening them.
+
 ## 4.0.1 · 2026-12-30
 
 [DMG installer](https://github.com/WahabAfridi789/LumaSweep/releases/download/v4.0.1/LumaSweep-4.0.1-arm64.dmg) · [ZIP](https://github.com/WahabAfridi789/LumaSweep/releases/download/v4.0.1/LumaSweep-4.0.1-arm64.zip) · [Release notes](https://github.com/WahabAfridi789/LumaSweep/releases/tag/v4.0.1)
