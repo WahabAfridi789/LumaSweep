@@ -2,11 +2,29 @@
 
 [Back to the project](../README.md)
 
-## Updating from 4.0.0
+## Installing updates
 
-If LumaSweep freezes at launch, download the [4.0.1 installer](https://github.com/WahabAfridi789/LumaSweep/releases/download/v4.0.1/LumaSweep-4.0.1-arm64.dmg). Quit the old copy first. If it is stuck at launch and no file operation is in progress, press **Option-Command-Escape**, select **LumaSweep** and choose **Force Quit**. Unsaved scan results will be lost.
+If you use an earlier version, download the [4.1.0 installer](https://github.com/WahabAfridi789/LumaSweep/releases/download/v4.1.0/LumaSweep-4.1.0-arm64.dmg). Quit the old copy first. If it is stuck at launch and no file operation is in progress, press **Option-Command-Escape**, select **LumaSweep** and choose **Force Quit**. Unsaved scan results will be lost.
 
-Drag LumaSweep to Applications, choose **Replace**, eject the disk and open the copy in Applications. Check **LumaSweep → About LumaSweep** for version 4.0.1. You can keep your saved settings and exclusions. See [installation help](../README.md#install) for the macOS first-launch prompt.
+Drag LumaSweep to Applications, choose **Replace**, eject the disk and open the copy in Applications. Check **LumaSweep → About LumaSweep** for version 4.1.0. You can keep your saved settings and exclusions. See [installation help](../README.md#install) for the macOS first-launch prompt.
+
+In 4.1.0 and later, open **LumaSweep → Check for Updates…** or **Settings → General → Open Updates**. Daily checks are off by default. When enabled, they check a stable GitHub release on launch or activation at most once a day. You can always check manually. Notes come from GitHub. Only an explicit download fetches a disk image and its signature. A missing or invalid signature blocks in-app installation. The embedded release key authenticates the version, filename, byte count and SHA-256 digest. This is independent of Apple notarization.
+
+## Cleanup Assistant
+
+Click **Make Room** in Smart Care or press **Shift-Command-M**. Enter the amount to recover in GB. You can also start with the gap from **Settings → Space planner**. Scan with the current Smart Care options. The plan counts existing selections, then suggests eligible temporary files, caches and logs until the goal is covered or the scan runs out of suggestions. Uncheck a category to skip it, or expand the list to exclude a file. Check any partial-scan warning. For a remaining shortfall, review Downloads, developer projects or personal files separately.
+
+**Review selection** opens the standard confirmation with existing selections included. Cancel to make changes. Only a confirmed move sends files to Trash. Emptying Trash is your decision and ends recovery through LumaSweep.
+
+## Downloads Organizer
+
+Open **Downloads** or press **Shift-Command-O** and start a scan. This checks up to 5,000 candidates at the top of your local Downloads folder. It skips very recent changes, protects unfinished downloads and keeps a reference for each verified duplicate set. Review old installers, large videos, screenshots, archives and documents one at a time. Confirm a move to a category subfolder, a verified copy to an external drive, or a move to Trash. Existing destinations and partial downloads are protected. A category move stays inside Downloads and can be reversed in Finder.
+
+## Cleanup History and Undo
+
+Use **My Activity → Cleanup History & Undo** or **Shift-Command-Y**. The local history holds up to 50,000 successful moves from this version onward, including original and Trash paths when available. It loads 50 records at a time. Select ready files, choose **Review Restore** and confirm. Recovery requires the original parent, an empty destination and an unchanged ordinary file still accessible in Trash. Use Finder’s **Put Back** for folders, apps and restricted items when available. Emptying Trash, changing a file or removing its parent can make recovery impossible.
+
+Clearing history removes records from the app and leaves Trash alone. Clearing a scan does not clear this history. Keep independent backups.
 
 ## Settings in the main window
 
@@ -56,6 +74,10 @@ Use **Options** to retain 1, 7 or 30 days of local readings, up to 900 measureme
 
 Optional notifications are limited to one per day when free space falls below 10 GB or a tracked folder grows by at least 2 GB since the previous reading. They omit folder names. A forecast requires multiple readings over at least 12 hours and a downward trend. A folder marked as refilling shrank and then grew again. Neither the chart nor the forecast identifies which app caused the change.
 
+### Storage Guardian
+
+In Timeline enable **Monitor storage sources** to include Downloads, Chrome cache, Homebrew cache, npm cache and Xcode DerivedData. Guardian reuses the hourly measurement while the app runs. It records completed totals, skips inaccessible or incomplete readings and highlights growth of at least 2 GB over the last 24 hours. Use **Options → Storage notifications** for optional alerts. Follow a source into Finder to investigate. Monitoring never moves files.
+
 ## Mac Health and the menu bar
 
 Press **Shift-Command-H** to check storage, memory pressure, CPU use and available battery information. Suggestions link to the corresponding inspection tools. A process can be busy without being faulty. Use Performance to confirm a pattern before closing an app.
@@ -70,7 +92,9 @@ After a verified copy, you can separately approve moving the original to Trash. 
 
 ## App Uninstaller
 
-Press **Shift-Command-U** and select a standalone third-party app directly inside Applications or your home Applications folder. Inspect its size and possible matches for its exact bundle ID. Save your work and quit it first. Only eligible app bundles owned by your account can move to Trash. Shared installs, system apps and all associated files outside the app stay protected. An app with its own uninstaller may require that tool to remove system components.
+Press **Shift-Command-U** and select a standalone third-party app directly inside Applications or your home Applications folder. Inspect its size and possible matches for its exact bundle ID. Save your work and quit it first. Only eligible app bundles owned by your account can move to Trash. Shared installations and system apps stay protected. Before uninstalling, select any eligible old cache or log files and review that separate action. The app must be uniquely identified and closed. Clearing those files leaves the app installed. Uninstalling the bundle by itself leaves related data in place. Preferences, support data, containers and startup items are protected.
+
+**Find Leftovers** lists possible locations without a matching registered app. Helpers or external apps could still need them. This list is for inspection only. An app with its own uninstaller may require that tool to remove system components.
 
 After a successful tool move or restore, rescan to refresh Smart Care and Space Lens results. Saved exclusions and the Timeline remain in place.
 
@@ -127,7 +151,7 @@ The selection bar shows the estimate for only the files you checked, across all 
 
 ## Access, protections and limits
 
-- The app operates as the current user outside the App Sandbox. It has no network client or telemetry. It requests no Full Disk Access, Accessibility, Automation, admin account, agent or daemon. macOS controls folder access. Declining a prompt can give a partial scan. Review grants in System Settings → Privacy & Security → Files & Folders. Grant only access you intended.
+- The app operates as the current user outside the App Sandbox. There is no telemetry. The updater contacts GitHub only for requested checks and downloads or once-daily checks you enable. It requests no Full Disk Access, Accessibility, Automation, admin account, agent or daemon. macOS controls folder access. Declining a prompt can give a partial scan. Review grants in System Settings → Privacy & Security → Files & Folders. Grant only access you intended.
 - Ordinary cleanup checks eligible third-party user cache files and recognized logs unchanged for seven days. TMP and TEMP cache files need two days. It skips links, executable and sensitive types, cloud placeholders, packages, hidden names and selected document formats. Caches can include offline data. Check the app and file before moving it.
 - Deep scanning inventories shared cache and log locations, Apple-prefixed user cache and log folders, Xcode build and archive roots, MobileSync device backups, app language folders, user preferences, support folders and LaunchAgents. It reads eligible plist contents up to 2 MB. Locked totals are not savings. Xcode aggregate sizes include their separately listed older artifacts.
 - Only allowlisted generated files in specific Xcode cache, module or intermediate locations can qualify. They must be at least 30 days old. Recently touched project trees, detected build tools, Xcode and incomplete inspection can block cleanup. Detection is conservative and cannot identify every process or active custom build. Never clean during a build. Source files, packages, simulators, archives and complete project folders are never offered as Xcode cleanup targets.

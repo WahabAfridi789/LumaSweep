@@ -24,6 +24,20 @@ Package the same verified app in the DMG and ZIP. Include an Applications shortc
 
 For performance releases, run the [memory benchmark](../README.md#test-and-reproduce-the-gallery) separately from UI tests. Report the workload, units and median across fresh processes. Keep launch measurements separate from test-process peaks.
 
+## Signing the update
+
+Use the original release checkout on the maintainer’s Mac. The key is an owner-only file at `.git/lumasweep-updates.ed25519`. Back it up securely outside the checkout before moving or cleaning the repository. Never include it in an archive, a commit or CI. The signing command fails if it is missing or differs from the pinned public key. Creating a different key would prevent installed versions from accepting updates.
+
+~~~sh
+version=$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)
+dmg="dist/LumaSweep-$version-arm64.dmg"
+public_key=$(awk -F'"' '/static let pinnedKey =/ {print $2}' Sources/LumaSweep/SoftwareUpdates.swift)
+xcrun swift Scripts/SignUpdate.swift sign "$version" "$dmg" "$public_key"
+xcrun swift Scripts/SignUpdate.swift verify "$version" "$dmg" "$public_key"
+~~~
+
+Attach the resulting 64-byte binary signature with the exact DMG name followed by .sig. Check all three asset digests after publication. The app verifies the Ed25519 signature over the release version, DMG name, length and SHA-256 digest. Release notes are plain text from GitHub. This signature is separate from Apple signing and notarization.
+
 ## Publishing
 
 Create a GitHub release with a new tag matching the bundle version, prefixed with v, at the merged commit. Include the PR link, checksum, architecture, minimum OS, installation steps and signing status. Attach both the verified DMG and ZIP. The local build uses an ad-hoc signature and has no Apple notarization. Avoid describing it as notarized or recommending that users disable Gatekeeper.
