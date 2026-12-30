@@ -26,7 +26,8 @@ struct FolderChanges {
     }
 
     func filtered(_ filter: Filter, matching query: String) -> [Change] {
-        rows.filter {
+        if filter == .all && query.isEmpty { return rows }
+        return rows.filter {
             (filter == .all || (filter == .grew ? $0.delta > 0 : $0.delta < 0)) &&
             (query.isEmpty || $0.name.localizedCaseInsensitiveContains(query))
         }

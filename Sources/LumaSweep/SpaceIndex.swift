@@ -14,13 +14,24 @@ struct SpaceNode: Identifiable {
     var name: String { (path as NSString).lastPathComponent }
 }
 
-// The ordinary cleanup overview uses path dictionaries. Full storage maps use a compact snapshot.
+// Only the dedicated storage map needs flags, ranges and a second byte count.
+// The cleanup overview keeps its parent and totals in a single path lookup.
 struct SpaceIndex {
+    struct Detail {
+        let parent: String
+        var size: Int64
+        var files: Int
+        let directory: Bool
+    }
+    func displayNode(_ path: String) -> SpaceNode? {
+        guard let row = nodes[path] else { return nil }
+        return SpaceNode(path: path, directory: row.directory, size: row.size, files: row.files)
+    }
+
     var storage: StorageMap?
     var needsRemap = false
-    var nodes: [String: SpaceNode] = [:]
+    var nodes: [String: Detail] = [:]
     var children: [String: [String]] = [:]
-    var parents: [String: String] = [:]
     var limited = false
     // Only wider-map candidates explicitly observed by its own independent walk.
     var summarizedTargets = Set<String>()
@@ -38,8 +49,7 @@ struct SpaceIndex {
                 nodes[here]!.size += size
                 nodes[here]!.files += 1
             } else if nodes.count < limit || here == root {
-                nodes[here] = SpaceNode(path:here,directory:isFolder,size:size,files:1)
-                parents[here] = parent
+                nodes[here] = Detail(parent: parent, size: size, files: 1, directory: isFolder)
                 children[parent,default:[]].append(here)
             } else { limited = true }
             guard parent != here else { break }
@@ -49,7 +59,7 @@ struct SpaceIndex {
     }
 
     func list(_ path: String) -> [SpaceNode] {
-        (children[path] ?? []).compactMap { nodes[$0] }.sorted {
+        (children[path] ?? []).compactMap { displayNode($0) }.sorted {
             $0.size == $1.size ? $0.path < $1.path : $0.size > $1.size
         }
     }
@@ -58,14 +68,13 @@ struct SpaceIndex {
         guard let node = nodes[file], !node.directory else { return }
         total -= node.size
         var path = file
-        while let parent = parents[path] {
+        while let parent = nodes[path]?.parent {
             nodes[path]?.size -= node.size
             nodes[path]?.files -= 1
             if nodes[path]?.files == 0 {
                 children[parent]?.removeAll { $0 == path }
                 nodes[path] = nil
                 children[path] = nil
-                parents[path] = nil
             }
             path = parent
         }
@@ -77,11 +86,25 @@ struct Cluster: Identifiable {
     let paths: [String]
     var id: String { kind.rawValue + paths[0] }
 }
-struct MatchLink: Equatable {
+// Only matched items need a second fingerprint. All copies in a family
+// can safely share the same immutable reference and validation metadata.
+final class MatchLink: Equatable, Sendable {
     let anchor: String
     let stamp: Fingerprint
     let keep: Bool
     let exact: Bool
+
+    init(anchor: String, stamp: Fingerprint, keep: Bool, exact: Bool) {
+        self.anchor = anchor
+        self.stamp = stamp
+        self.keep = keep
+        self.exact = exact
+    }
+
+    static func == (lhs: MatchLink, rhs: MatchLink) -> Bool {
+        lhs === rhs || (lhs.keep == rhs.keep && lhs.exact == rhs.exact
+                         && lhs.anchor == rhs.anchor && lhs.stamp == rhs.stamp)
+    }
 }
 
 extension Report {
@@ -108,7 +131,7 @@ extension Report {
             while !path.isEmpty && path != "/" {
                 changes[path,default:(0,0)].size += item.size
                 changes[path,default:(0,0)].count += 1
-                if let parent = space.parents[path] {
+                if let parent = space.nodes[path]?.parent {
                     if parent.isEmpty {
                         updated.space.total = max(0, updated.space.total - item.size)
                         break
@@ -127,7 +150,7 @@ extension Report {
             if node.files == 0 || node.size == 0 {
                 updated.space.nodes[key] = nil
                 updated.space.children[key] = nil
-                if let parent = updated.space.parents.removeValue(forKey:key) { affected.insert(parent) }
+                affected.insert(node.parent)
             } else { updated.space.nodes[key] = node }
         }
         for parent in affected {

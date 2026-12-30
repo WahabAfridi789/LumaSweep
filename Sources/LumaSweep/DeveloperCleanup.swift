@@ -147,7 +147,7 @@ struct DeveloperSweep {
                 try walk(path, device: device) { name, fd, parent in
                     let output = Self.outputs.contains(name)
                     guard output || Self.descend(name) else { return }
-                    let location = path + "/" + name
+                    let location = SafeFS.childPath(name, in: path)
                     do {
                         let info = try SafeFS.child(name, in: fd)
                         guard info.directory else { return }
@@ -326,7 +326,7 @@ struct DeveloperSweep {
                     locked = "Contains more than generated cache data."
                 }
                 if st.directory {
-                    try measure(base + "/" + child, st, depth: depth + 1)
+                    try measure(SafeFS.childPath(child, in: base), st, depth: depth + 1)
                 } else if st.regular {
                     // Shared package-store links do not contribute to projected savings.
                     if st.links == 1 { total += min(st.allocated, st.size) }

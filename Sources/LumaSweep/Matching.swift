@@ -82,7 +82,7 @@ enum CheckedRead {
         let options: [CFString:Any] = [kCGImageSourceCreateThumbnailFromImageAlways:true,
             kCGImageSourceThumbnailMaxPixelSize:pixels, kCGImageSourceCreateThumbnailWithTransform:true,
             kCGImageSourceShouldCacheImmediately:true]
-        guard let src = CGImageSourceCreateWithData(contents as CFData, nil),
+        guard let src = CGImageSourceCreateWithData(contents as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
               let image = CGImageSourceCreateThumbnailAtIndex(src,0,options as CFDictionary)
         else { throw SweepError("ImageIO could not read this image.") }
         return image
@@ -144,9 +144,11 @@ struct Matching {
 
     // A group always retains its first file. Exact copies have precedence over visual matches.
     func evaluate(_ candidates: [Entry], report: inout Report) throws -> [Entry] {
-        var records: [String:Entry] = [:]
+        var records: [String:MatchLink] = [:]
         var groups: [Cluster] = []
-        let bySize = Dictionary(grouping:candidates,by:\.size)
+        // Buckets, digests and sort buffers only need offsets. Keep the checked
+        // fingerprints and paths in the original candidate array throughout.
+        let bySize = Dictionary(grouping: candidates.indices) { candidates[$0].size }
         var processed = 0
         var last = Date.distantPast
         func update(_ message: @autoclosure () -> String) {
@@ -156,61 +158,69 @@ struct Matching {
             progress(message())
         }
         for bucket in bySize.values where bucket.count > 1 {
-            var comparable: [Entry]
-            if bucket[0].size >= 1_000_000 {
-                var prefixes = [Data:[Entry]]()
-                for file in bucket {
+            var comparable: [Int]
+            if candidates[bucket[0]].size >= 1_000_000 {
+                var prefixes = [Data:[Int]]()
+                for index in bucket {
+                    let file = candidates[index]
                     if cancelled() { throw CancellationError() }
                     processed += 1
                     update("Checking duplicates · \(processed.formatted())")
                     do {
                         let key = try CheckedRead.digest(file,prefixOnly:true,cancelled:cancelled)
-                        prefixes[key,default:[]].append(file)
+                        prefixes[key,default:[]].append(index)
                     } catch is CancellationError { throw CancellationError() }
                     catch { report.warn(file.path,error.localizedDescription) }
                 }
                 comparable = prefixes.values.filter { $0.count > 1 }.flatMap { $0 }
             } else { comparable = bucket }
-            var byContent = [Data:[Entry]]()
-            for file in comparable {
+            var byContent = [Data:[Int]]()
+            for index in comparable {
+                let file = candidates[index]
                 if cancelled() { throw CancellationError() }
                 if file.size < 1_000_000 { processed += 1 }
                 update("Checking duplicates · \(processed.formatted())")
-                do { byContent[try CheckedRead.digest(file,cancelled:cancelled),default:[]].append(file) }
+                do { byContent[try CheckedRead.digest(file,cancelled:cancelled),default:[]].append(index) }
                 catch is CancellationError { throw CancellationError() }
                 catch { report.warn(file.path,error.localizedDescription) }
             }
             for equal in byContent.values where equal.count > 1 {
-                let ordered = equal.sorted { $0.stamp.modified == $1.stamp.modified ? $0.path < $1.path : $0.stamp.modified < $1.stamp.modified }
-                let first = ordered[0]
-                var verified = [first]
-                for file in ordered.dropFirst() {
+                let ordered = equal.sorted {
+                    let a = candidates[$0], b = candidates[$1]
+                    return a.stamp.modified == b.stamp.modified ? a.path < b.path : a.stamp.modified < b.stamp.modified
+                }
+                let first = candidates[ordered[0]]
+                var verified = [first.path]
+                for index in ordered.dropFirst() {
+                    let file = candidates[index]
                     do {
                         update("Verifying duplicates · \(processed.formatted())")
-                        if try CheckedRead.same(file,path:first.path,stamp:first.stamp,cancelled:cancelled) { verified.append(file) }
+                        if try CheckedRead.same(file,path:first.path,stamp:first.stamp,cancelled:cancelled) { verified.append(file.path) }
                     } catch is CancellationError { throw CancellationError() }
                     catch { report.warn(file.path,error.localizedDescription) }
                 }
                 guard verified.count > 1 else { continue }
-                groups.append(Cluster(kind:.duplicate,paths:verified.map(\.path)))
-                for var item in verified {
-                    item.match = MatchLink(anchor:first.path, stamp:first.stamp, keep:item.id == first.id, exact:true)
-                    records[item.id] = item
-                }
+                groups.append(Cluster(kind: .duplicate, paths: verified))
+                records[first.path] = MatchLink(anchor: first.path, stamp: first.stamp, keep: true, exact: true)
+                let copy = MatchLink(anchor: first.path, stamp: first.stamp, keep: false, exact: true)
+                for path in verified.dropFirst() { records[path] = copy }
             }
         }
-        var images = candidates.filter {
-            CheckedRead.isPicture($0.path) && records[$0.path]?.match?.keep != false
+        var images = candidates.indices.filter {
+            let path = candidates[$0].path
+            return CheckedRead.isPicture(path) && records[path]?.keep != false
         }
-        images.sort { a,b in
+        images.sort {
+            let a = candidates[$0], b = candidates[$1]
             let lockedA = records[a.path] != nil, lockedB = records[b.path] != nil
             if lockedA != lockedB { return lockedA }
             return a.size == b.size ? a.path < b.path : a.size > b.size
         }
         if images.count > 6000 { report.warn("Similar Images","Comparison is limited to 6,000 images. Choose a smaller folder for a complete comparison.") }
-        var leaders: [(Entry,ImageSignature)] = []
-        var families = [String:[Entry]]()
-        for (index,file) in images.prefix(6000).enumerated() {
+        var leaders: [(Int,ImageSignature)] = []
+        var families = [Int:[String]]()
+        for (index,offset) in images.prefix(6000).enumerated() {
+            let file = candidates[offset]
             if cancelled() { throw CancellationError() }
             update("Comparing images · \(index+1) of \(min(6000,images.count))")
             if cancelled() { throw CancellationError() }
@@ -218,23 +228,25 @@ struct Matching {
                 let code = try autoreleasepool { try ImageSignature(file) }
                 if cancelled() { throw CancellationError() }
                 if let first = leaders.first(where:{code.resembles($0.1)})?.0 {
-                    families[first.id,default:[first]].append(file)
-                } else { leaders.append((file,code)) }
+                    families[first,default:[candidates[first].path]].append(file.path)
+                } else { leaders.append((offset,code)) }
             } catch is CancellationError { throw CancellationError() }
             catch { report.warn(file.path,error.localizedDescription) }
         }
         if cancelled() { throw CancellationError() }
-        for family in families.values {
-            let first = family[0]
-            groups.append(Cluster(kind:.similar,paths:family.map(\.path)))
-            for var file in family where records[file.id] == nil {
-                file.match = MatchLink(anchor:first.path,stamp:first.stamp,keep:file.id == first.id,exact:false)
-                records[file.id] = file
+        for (index, paths) in families {
+            let first = candidates[index]
+            groups.append(Cluster(kind: .similar, paths: paths))
+            if records[first.path] == nil {
+                records[first.path] = MatchLink(anchor: first.path, stamp: first.stamp, keep: true, exact: false)
             }
+            let copy = MatchLink(anchor: first.path, stamp: first.stamp, keep: false, exact: false)
+            for path in paths.dropFirst() where records[path] == nil { records[path] = copy }
         }
         report.clusters = groups
-        return records.values.map { item in
-            let link = item.match!
+        guard !records.isEmpty else { return [] }
+        return candidates.compactMap { item in
+            guard let link = records.removeValue(forKey: item.path) else { return nil }
             let reason = (link.keep ? "Kept as the reference. " : "") +
                 (link.exact ? "Byte-for-byte match. File names and metadata can differ." : "Similar image structure and color. Review both originals.")
             return Entry(path:item.path,kind:link.exact ? .duplicate : .similar,reason:reason,stamp:item.stamp,

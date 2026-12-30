@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 struct Summary: Equatable {
@@ -83,12 +84,24 @@ final class Catalog: @unchecked Sendable {
     private var perKind = [Kind:RowSet]()
     private var perPage = [Page:RowSet]()
     private var largeOrOld = RowSet()
-    private var folders = [Int:String]()
+    private var folders = [String?]()
     private var clusters = [Kind:[Family]]()
-    private var sortedChildren = [String:[String]]()
 
     init(_ source: Report, layout: HomeLayout) {
-        report = source
+        var prepared = source
+        // Keep one order per folder in the published snapshot. Sort small
+        // (path, size) pairs instead of materializing a SpaceNode for every file.
+        for (path, children) in source.space.children where children.count > 1 {
+            if Task.isCancelled { break }
+            var rows = children.compactMap { child in
+                source.space.nodes[child].map { (path: child, size: $0.size) }
+            }
+            rows.sort { $0.size == $1.size ? $0.path < $1.path : $0.size > $1.size }
+            prepared.space.children[path] = rows.map(\.path)
+        }
+        report = prepared
+        if Task.isCancelled { return }
+        var sharedFolders = Set<String>()
         offsets.reserveCapacity(source.items.count)
         var sums = [Kind:[String:Int64]]()
         for (i,item) in source.items.enumerated() {
@@ -104,8 +117,10 @@ final class Catalog: @unchecked Sendable {
                 largeOrOld.append(i, size:item.size)
             }
             if let folder = item.group(in:layout) {
-                folders[i] = folder
-                sums[item.kind,default:[:]][folder,default:0] += item.size
+                if folders.isEmpty { folders = Array(repeating: nil, count: source.items.count) }
+                let canonical = sharedFolders.insert(folder).memberAfterInsert
+                folders[i] = canonical
+                sums[item.kind,default:[:]][canonical,default:0] += item.size
             }
         }
         for (kind,map) in sums {
@@ -123,17 +138,24 @@ final class Catalog: @unchecked Sendable {
         for k in [Kind.duplicate,.similar] {
             clusters[k]?.sort { $0.size == $1.size ? $0.id < $1.id : $0.size > $1.size }
         }
-        let space = source.space
-        for (path,children) in space.children where children.count > 1 {
-            if Task.isCancelled { return }
-            sortedChildren[path] = children.compactMap { space.nodes[$0] }.sorted {
-                $0.size == $1.size ? $0.path < $1.path : $0.size > $1.size
-            }.map(\.path)
+    }
+
+    // Large snapshots own many small allocations. Drop the last reference
+    // off the UI thread, then let malloc return unused pages to macOS after
+    // the old views have unmounted. Never purge a live report or run a timer.
+    private static let retirement = DispatchQueue(label: "LumaSweep.catalog-retirement", qos: .utility)
+    func retire() {
+        Self.retirement.async { withExtendedLifetime(self) {} }
+        if report.items.count >= 10_000 || report.space.nodes.count >= 10_000
+            || (report.space.storage?.count ?? 0) >= 10_000 {
+            Self.retirement.asyncAfter(deadline: .now() + .milliseconds(150)) {
+                malloc_zone_pressure_relief(nil, 0)
+            }
         }
     }
 
     func entry(_ path: String) -> Entry? { offsets[path].map {report.items[$0]} }
-    func children(_ path: String) -> [String] { sortedChildren[path] ?? report.space.children[path] ?? [] }
+    func children(_ path: String) -> [String] { report.space.children[path] ?? [] }
     func statistics(excluding excluded: Set<String>) -> Statistics {
         var result = stats
         for path in excluded {
@@ -153,6 +175,7 @@ final class Catalog: @unchecked Sendable {
         map.sorted { $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value }
     }
     private func grouped(_ indices: [Int]) -> [FolderTotal] {
+        guard !folders.isEmpty else { return [] }
         var values = [String:Int64]()
         for i in indices {
             if let folder = folders[i] { values[folder,default:0] += report.items[i].size }
@@ -180,7 +203,7 @@ final class Catalog: @unchecked Sendable {
             result.indices = try result.indices.filter { index in
                 try Task.checkCancellation()
                 let path = report.items[index].path
-                return (query.folder == nil || folders[index] == query.folder)
+                return (query.folder == nil || (!folders.isEmpty && folders[index] == query.folder))
                     && (!byType || ClutterType.classify(path) == query.fileType)
                     && (text.isEmpty || path.localizedCaseInsensitiveContains(text))
             }
@@ -199,14 +222,15 @@ final class Catalog: @unchecked Sendable {
                 return report.items[a].stamp.modified < report.items[b].stamp.modified
             }
         case .name:
-            let names = try result.indices.map { i -> (Int,String) in
+            var names = try result.indices.map { i -> (Int,String) in
                 try Task.checkCancellation()
                 return (i, report.items[i].name)
             }
-            result.indices = try names.sorted {
+            try names.sort {
                 try Task.checkCancellation()
                 return $0.1.localizedStandardCompare($1.1) == .orderedAscending
-            }.map { $0.0 }
+            }
+            result.indices = names.map { $0.0 }
         }
         return result
     }
@@ -257,7 +281,7 @@ struct LensRows {
     func node(_ i: Int) -> SpaceNode? {
         guard i >= 0, i < count else { return nil }
         if let storage = catalog.report.space.storage { return storage.child(i,of:parent) }
-        return catalog.report.space.nodes[paths[i]]
+        return catalog.report.space.displayNode(paths[i])
     }
     func matching(_ text: String) throws -> [Int] {
         try (0..<count).filter { i in
