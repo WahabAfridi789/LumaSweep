@@ -8,7 +8,7 @@ struct LumaSweep: App {
     var body: some Scene {
         Window("LumaSweep", id: "main") {
             RootView().environmentObject(store)
-                .onAppear { store.refresh(); NSApp.activate(ignoringOtherApps: true) }
+                .onAppear { store.refresh(); store.timeline.start(); NSApp.activate(ignoringOtherApps: true) }
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in store.refresh() }
         }
         .windowStyle(.hiddenTitleBar)
@@ -17,12 +17,18 @@ struct LumaSweep: App {
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("Scan") { store.scan() }.keyboardShortcut("r")
-                    .disabled(!store.canNavigate || store.showingPerformance || store.settingsSection != nil)
+                    .disabled(!store.canNavigate || store.showingPerformance || store.settingsSection != nil || store.activeTool != nil)
             }
             CommandMenu("Go") {
                 ForEach(Array(Page.navigation.enumerated()), id: \.element.id) { index, target in
                     Button(target.rawValue) { store.navigate(target) }
                         .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
+                        .disabled(!store.canNavigate)
+                }
+                Divider()
+                ForEach(MacTool.allCases) { tool in
+                    Button(tool.title) { store.showTool(tool) }
+                        .keyboardShortcut(tool.key, modifiers: [.command, .shift])
                         .disabled(!store.canNavigate)
                 }
                 if store.settingsSection != nil {
@@ -40,6 +46,10 @@ struct LumaSweep: App {
                 Button("How LumaSweep Works") { store.panel = .help }.disabled(!store.canNavigate)
             }
         }
+        MenuBarExtra("LumaSweep", systemImage: "speedometer", isInserted: $store.menuBarEnabled) {
+            StatusPanel().environmentObject(store)
+        }
+        .menuBarExtraStyle(.window)
     }
 }
 
@@ -54,14 +64,16 @@ struct RootView: View {
         ZStack {
             // Keep a single background. Crossfading two full-screen gradient
             // stacks is unnecessary behind the opaque results browser.
-            Surface(page:store.settingsSection == nil ? store.page : .home)
+            Surface(page: store.settingsSection == nil ? (store.activeTool?.background ?? store.page) : .home)
             HStack(spacing: 0) {
-                Sidebar().frame(width: store.compact ? 72 : 210).disabled(store.busy)
+                Sidebar().frame(width: store.compact ? 72 : 210).disabled(store.busy || store.toolBusy)
                 Group {
                 if store.busy {
                     Working()
                 } else if let section = store.settingsSection {
                     SettingsView(section: section)
+                } else if let tool = store.activeTool {
+                    ToolWorkspace(tool: tool)
                 } else if store.page == .home, store.report != nil {
                     Dashboard()
                 } else if store.page == .home {
@@ -116,7 +128,7 @@ struct RootView: View {
                presenting: store.approval) { value in
             Button("Cancel", role: .cancel) {}
             Button(value ? "Enable" : "Disable") { store.setLogin(value) }
-        } message: { _ in Text("This changes only LumaSweep’s login setting. Scans always require a click.") }
+        } message: { _ in Text("This changes only LumaSweep’s login setting. Storage Timeline can take readings automatically if you enable it.") }
     }
 }
 
@@ -126,8 +138,10 @@ struct Sidebar: View {
     @Environment(\.accessibilityReduceMotion) private var reduce
     var body: some View {
         let compact = store.compact
-        VStack(alignment:.leading,spacing:8) {
+        VStack(alignment:.leading,spacing:6) {
             ForEach(Page.primary) { row($0) }
+            toolLink(.developer, compact: compact)
+            toolLink(.health, compact: compact)
             Spacer(minLength:12)
             ForEach(Page.utilities) { row($0) }
             HStack(spacing:8) {
@@ -149,8 +163,25 @@ struct Sidebar: View {
         .foregroundStyle(.white).padding(.horizontal,14).padding(.top,compact ? 74 : 54).padding(.bottom,15)
         .overlay(alignment:.trailing) { Rectangle().fill(.white.opacity(compact ? 0 : 0.065)).frame(width:1) }
     }
+    private func toolLink(_ tool: MacTool, compact: Bool) -> some View {
+        let active = store.settingsSection == nil && store.activeTool == tool
+        return Button { store.showTool(tool) } label: {
+            HStack(spacing: 13) {
+                Image(systemName: tool.symbol).font(.system(size: 16, weight: .medium))
+                    .frame(width: 21).foregroundStyle(active ? Color.mint : Color.white.opacity(0.86))
+                if !compact {
+                    Text(tool.short).font(.system(size:12.5,weight:.medium))
+                    Spacer(minLength: 0)
+                }
+            }.frame(maxWidth: .infinity).padding(.horizontal, compact ? 8 : 15).frame(height: 40)
+                .background(.white.opacity(active ? 0.15 : 0), in: RoundedRectangle(cornerRadius: 14))
+                .contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityLabel(tool.title)
+            .accessibilityAddTraits(active ? .isSelected : []).help(tool.title)
+    }
+
     func row(_ item: Page) -> some View {
-        let active = store.settingsSection == nil && store.page == item
+        let active = store.settingsSection == nil && store.activeTool == nil && store.page == item
         return Button { store.navigate(item) } label: {
             HStack(spacing:13) {
                 Image(systemName:item.symbol).font(.system(size:16,weight:.medium))
@@ -165,7 +196,7 @@ struct Sidebar: View {
                     Text(item.rawValue).font(.system(size:12.5,weight:.medium)).lineLimit(1)
                     Spacer(minLength:0)
                 }
-            }.frame(maxWidth:.infinity).padding(.horizontal,store.compact ? 8 : 15).frame(height:42)
+            }.frame(maxWidth:.infinity).padding(.horizontal,store.compact ? 8 : 15).frame(height:40)
                 .background(.white.opacity(active ? 0.135 : (hovering == item ? 0.075 : 0)),in:RoundedRectangle(cornerRadius:14))
                 .overlay(RoundedRectangle(cornerRadius:14).stroke(.white.opacity(active ? 0.17 : 0)))
                 .contentShape(Rectangle())
