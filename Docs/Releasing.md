@@ -18,8 +18,14 @@ bash Scripts/package.sh
 
 The script checks the version against the changelog, builds the app, signs it locally, extracts the ZIP into a temporary folder, verifies the code signature and architecture, and prints the SHA-256 checksum. It stops if the output already exists. It never publishes or uploads the archive.
 
+## Checking the installer
+
+Package the same verified app in the DMG and ZIP. Include an Applications shortcut and check the version on the installer artwork. Run `hdiutil verify`, compare the app inside the disk image with the extracted ZIP, and verify the signature on a separate copy. Record the SHA-256 digest of each final download with `shasum -a 256`.
+
+For performance releases, run the [memory benchmark](../README.md#test-and-reproduce-the-gallery) separately from UI tests. Report the workload, units and median across fresh processes. Keep launch measurements separate from test-process peaks.
+
 ## Publishing
 
-Create a GitHub release with a new tag matching the bundle version, prefixed with v, at the merged commit. Include the PR link, checksum, architecture, minimum OS, installation steps and signing status. Attach the verified ZIP. The local build uses an ad-hoc signature and has no Apple notarization. Avoid describing it as notarized or recommending that users disable Gatekeeper.
+Create a GitHub release with a new tag matching the bundle version, prefixed with v, at the merged commit. Include the PR link, checksum, architecture, minimum OS, installation steps and signing status. Attach both the verified DMG and ZIP. The local build uses an ad-hoc signature and has no Apple notarization. Avoid describing it as notarized or recommending that users disable Gatekeeper.
 
-Verify that the public release, Git tag, checksum and source commit agree. Check the [macOS workflow](https://github.com/WahabAfridi789/LumaSweep/actions/workflows/macos.yml) for the tag. If a shipped build needs to change, publish a new patch version and retain the previous release history.
+Verify that the public release, Git tag, checksums and source commit agree. Confirm that both downloads are available before updating the website links. Check the [macOS workflow](https://github.com/WahabAfridi789/LumaSweep/actions/workflows/macos.yml) for the tag. If a shipped build needs to change, publish a new patch version and retain the previous release history.

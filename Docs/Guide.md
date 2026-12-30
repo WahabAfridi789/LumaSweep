@@ -2,6 +2,12 @@
 
 [Back to the project](../README.md)
 
+## Updating from 4.0.0
+
+If LumaSweep freezes at launch, download the [4.0.1 installer](https://github.com/WahabAfridi789/LumaSweep/releases/download/v4.0.1/LumaSweep-4.0.1-arm64.dmg). Quit the old copy first. If it is stuck at launch and no file operation is in progress, press **Option-Command-Escape**, select **LumaSweep** and choose **Force Quit**. Unsaved scan results will be lost.
+
+Drag LumaSweep to Applications, choose **Replace**, eject the disk and open the copy in Applications. Check **LumaSweep → About LumaSweep** for version 4.0.1. You can keep your saved settings and exclusions. See [installation help](../README.md#install) for the macOS first-launch prompt.
+
 ## Settings in the main window
 
 Click the gear or press **Command-comma**. **Command-F** focuses search. Try “RAM”, “volume” or “duplicates”. Select a section to clear the search, or press **Escape** to clear it and **Escape** again to return. A sidebar shortcut goes straight to the chosen page.
@@ -11,6 +17,12 @@ Click the gear or press **Command-comma**. **Command-F** focuses search. Try “
 - **My Clutter** lets you choose a folder, adjust file thresholds and turn local comparisons on or off. Changing scan options asks for confirmation when a scan or map would be cleared. Cancel to preserve the results and selection.
 - **Performance** sets a 2, 5 or 10 second update interval and the sort order for running apps. The app remembers the last sort order you use.
 - **Privacy & exclusions** shows how many paths are saved or temporary. Manage these in My Tools. **Clear scan data** releases the current results from memory after confirmation.
+
+### Memory during scans
+
+A rescan keeps the previous results available until the new scan completes, so you can cancel without losing your review. Memory can rise temporarily while both sets of results are present. LumaSweep releases replaced results in the background and drops cached image previews when macOS signals memory pressure. Scrolling back to a photo may briefly regenerate its preview.
+
+When you finish reviewing, use **Settings → Privacy & exclusions → Clear scan data** to release the current results. This leaves your files and saved preferences intact.
 
 ## Developer Cleanup
 
