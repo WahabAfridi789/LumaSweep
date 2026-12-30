@@ -78,6 +78,18 @@ final class GalleryTests: XCTestCase {
         try await capture("space-lens", store: store, in: directory, hover: layout.home + "/Projects")
         UserDefaults.standard.set("treemap", forKey: "lensLayout")
         try await capture("treemap", store: store, in: directory, hover: layout.home + "/Pictures", treemap: true)
+        let baseline = try sampleMap(growth: -1800)
+        let current = try sampleMap()
+        let changes = try XCTUnwrap(FolderChanges.compare(baseline.report, current.report, root: layout.home))
+        store.showFolderMap(layout.home, catalog: current, changes: changes, openChanges: true)
+        try await capture("folder-changes", store: store, in: directory)
+
+        store.galleryPreview = true
+        store.performance.history = samplePerformance()
+        for tool in MacTool.allCases {
+            store.showTool(tool)
+            try await capture("tool-" + String(describing: tool), store: store, in: directory)
+        }
     }
 
     private func samplePerformance() -> PerformanceHistory {
@@ -170,7 +182,7 @@ final class GalleryTests: XCTestCase {
         return report
     }
 
-    private func sampleMap() throws -> Catalog {
+    private func sampleMap(growth: Int64 = 0) throws -> Catalog {
         let folders: [(String, Int64)] = [
             ("Documents", 48_240), ("Library", 35_160), ("Pictures", 19_860), ("Downloads", 10_450),
             ("Movies", 8_400), ("Music", 6_750), ("Projects", 5_300), ("Desktop", 3_170),
@@ -185,7 +197,7 @@ final class GalleryTests: XCTestCase {
             var folder = try map.makeRecord(name)
             folder.flags = name.hasPrefix(".") ? [.directory, .hidden] : .directory
             var data = try map.makeRecord("Sample.dat")
-            data.allocated = mb * 1_000_000
+            data.allocated = (mb + (name == "Downloads" ? growth : name == "Projects" ? growth / 2 : name == "Music" ? -growth / 3 : 0)) * 1_000_000
             data.logical = mb * 1_040_000
             var leaves = [data]
             try map.put(&leaves, into: &folder)
@@ -199,6 +211,7 @@ final class GalleryTests: XCTestCase {
         var roots = [home]
         try map.finish(&roots, files: folders.count)
         var report = Report()
+        report.completed = Date(timeIntervalSince1970: growth == 0 ? 1_790_613_000 : 1_790_611_200)
         report.space.storage = map
         report.space.total = home.logical
         return Catalog(report, layout: layout)
