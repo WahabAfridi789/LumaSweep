@@ -34,7 +34,7 @@ struct SettingsView: View {
     @FocusState private var searching: Bool
     @State private var escapeMonitor: Any?
     private var matches: [SettingsSection] { SettingsSection.matching(store.settingsQuery) }
-    private var previous: String { store.page == .login && store.showingLoginItems ? "Login Items" : store.page.rawValue }
+    private var previous: String { store.activeTool?.title ?? (store.page == .login && store.showingLoginItems ? "Login Items" : store.page.rawValue) }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -174,12 +174,20 @@ struct SettingsView: View {
     @ViewBuilder private var general: some View {
         let enabled = store.login == .enabled || store.login == .requiresApproval
         SettingsGroup("Startup & appearance") {
-            SettingRow("Open at login", store.loginText + " · Scans always start manually.") {
+            SettingRow("Open at login", store.loginText) {
                 if store.login == .requiresApproval || store.login == .notFound {
                     Button("Login Items…") { SMAppService.openSystemSettingsLoginItems() }
                 }
                 Toggle("Open at login", isOn: Binding(get: { enabled }, set: { store.approval = $0 }))
                     .labelsHidden().disabled(store.login == .notFound)
+            }
+            Divider()
+            SettingRow("Menu bar monitor", "Read live Mac stats while the menu is open.") {
+                Toggle("Menu bar monitor", isOn: $store.menuBarEnabled).labelsHidden()
+            }
+            Divider()
+            SettingRow("Storage Timeline", "Choose folders, retention and low-space alerts.") {
+                Button("Open Timeline") { store.showTool(.timeline) }
             }
             Divider()
             SettingRow("Animate transitions", reduceMotion ? "Reduce Motion is active in macOS." : "Animate navigation and hover effects.") {
@@ -287,7 +295,7 @@ struct SettingsView: View {
                 Button("Open Performance") { store.navigate(.login) }
             }
         }
-        SettingsNote("Readings stop when you leave Performance. App names and usage history are never saved to disk.")
+        SettingsNote("Performance, Mac Health and the menu bar sample only while visible. App usage history stays in memory.")
     }
 
     @ViewBuilder private var privacy: some View {
@@ -298,7 +306,7 @@ struct SettingsView: View {
         }
         SettingsNote("Excluded files stay out of cleanup selections. Scans can still measure them and compare their contents.")
         SettingsGroup("This session") {
-            SettingRow("Clear scan data", "Release results, maps, comparisons, selections and previews. Your files, folder choice and exclusions stay in place.") {
+            SettingRow("Clear scan data", "Release Smart Care results, maps, selections and previews. Timeline and archive history are managed separately.") {
                 Button("Clear scan data…") { store.startOver = true }.disabled(!store.hasScanData)
             }
         }

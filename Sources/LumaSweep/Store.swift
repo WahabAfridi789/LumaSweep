@@ -143,11 +143,24 @@ final class Store: ObservableObject {
     }
     @Published var startOver = false
     @Published var showingLoginItems = false
-    var showingPerformance: Bool { page == .login && !showingLoginItems }
+    var showingPerformance: Bool { activeTool == nil && page == .login && !showingLoginItems }
     let performance = PerformanceMonitor()
+    let timeline: StorageTimeline
+    @Published private(set) var activeTool: MacTool?
+    @Published var toolBusy = false
+    var galleryPreview = false
+    @Published var menuBarEnabled = false {
+        didSet { preferences?.set(menuBarEnabled, forKey: "menuBarMonitor") }
+    }
+    func showTool(_ tool: MacTool) {
+        guard canNavigate else { return }
+        settingsSection = nil
+        if activeTool != tool { cue(.navigate) }
+        activeTool = tool
+    }
     var compact: Bool {
         if busy { return false }
-        if settingsSection != nil { return true }
+        if settingsSection != nil || activeTool != nil { return true }
         if page == .space { return lensCatalog != nil }
         if [.excluded,.login,.activity].contains(page) { return true }
         return report != nil && page != .home && (page != .files || folderIsCurrent)
@@ -197,9 +210,13 @@ final class Store: ObservableObject {
     @Published private(set) var mapRoot: String?
     @Published private(set) var folderCatalog: Catalog?
     let lensHover = LensHover()
-    func showFolderMap(_ folder: String, catalog: Catalog) {
+    private(set) var folderChanges: FolderChanges?
+    @Published var showingFolderChanges = false
+    func showFolderMap(_ folder: String, catalog: Catalog, changes: FolderChanges? = nil, openChanges: Bool = false) {
         mapRoot = folder
         replaceFolderCatalog(catalog)
+        folderChanges = changes
+        showingFolderChanges = openChanges && changes != nil
     }
     var lensCatalog: Catalog? { mapRoot == nil ? catalog : folderCatalog }
     var mappingFolder: Bool { page == .space && mapRoot != nil }
@@ -211,6 +228,8 @@ final class Store: ObservableObject {
         replaceFolderCatalog(nil)
     }
     private func replaceFolderCatalog(_ next: Catalog?) {
+        showingFolderChanges = false
+        folderChanges = nil
         let old = folderCatalog
         folderCatalog = next
         if let old { DispatchQueue.global(qos:.utility).async { withExtendedLifetime(old) {} } }
@@ -283,12 +302,14 @@ final class Store: ObservableObject {
          exclusionDefaults: UserDefaults? = nil, preferences: UserDefaults? = nil) {
         let defaults = preferences ?? (layout == .current ? UserDefaults.standard : nil)
         self.preferences = defaults
+        self.timeline = StorageTimeline(preferences: defaults)
         self.layout = layout
         self.mover = mover
         self.loginHooks = loginHooks
         let saved = PathMemory(preferences: exclusionDefaults ?? (layout == .current ? .standard : nil))
         self.memory = saved
         if let defaults {
+            menuBarEnabled = defaults.bool(forKey: "menuBarMonitor")
             sound = defaults.object(forKey: "effects") as? Bool ?? true
             navigationSounds = defaults.bool(forKey: "navigationCues")
             animations = defaults.object(forKey: "motion") as? Bool ?? true
@@ -304,6 +325,15 @@ final class Store: ObservableObject {
             }
         }
         picks.value = Selection(exclusions: saved.paths)
+    }
+    /// Tool actions can invalidate general scan candidates and a folder map.
+    /// Keep user preferences and exclusions but discard the obsolete results.
+    func reconcileToolChange() {
+        if hasScanData {
+            reset()
+            record("Scan results cleared after a file change. Scan again for current sizes.")
+        }
+        if layout == .current { refresh() }
     }
     func refresh() {
         do {
@@ -321,10 +351,11 @@ final class Store: ObservableObject {
         let time = Date().formatted(date: .omitted, time: .shortened)
         history.insert("\(time)   \(message)", at: 0)
     }
-    var canNavigate: Bool { !busy && pendingOptions == nil && panel == nil && approval == nil && !startOver && error == nil }
+    var canNavigate: Bool { !busy && !toolBusy && pendingOptions == nil && panel == nil && approval == nil && !startOver && error == nil }
     func navigate(_ target: Page, loginItems: Bool = false) {
         guard canNavigate else { return }
         settingsSection = nil
+        activeTool = nil
         if target == .login { showingLoginItems = loginItems }
         guard page != target else { return }
         page = target
@@ -406,12 +437,15 @@ final class Store: ObservableObject {
         reset()
     }
 
-    func scan() {
-        guard canNavigate, settingsSection == nil, !showingPerformance else { return }
+    func scan() { scan(compareFolder: false) }
+
+    func scan(compareFolder: Bool) {
+        guard canNavigate, settingsSection == nil, activeTool == nil, !showingPerformance else { return }
         if page == .space && mapRoot == nil && catalog == nil && !(criteria.deep && criteria.wideMap) {
             mapRoot = layout.home
         }
         let scope = page == .space ? mapRoot : nil
+        let previous = scope == nil ? nil : folderCatalog
         let policy = Policy(layout: layout, criteria: criteria)
         let id = UUID()
         token = id
@@ -439,18 +473,23 @@ final class Store: ObservableObject {
                 callback(ProgressUpdate(label:"Preparing results",visited:result.visited))
                 let prepared = Catalog(result,layout:policy.layout)
                 try Task.checkCancellation()
-                await self?.finishScan(id, prepared, policy.criteria, map:scope)
+                let changes: FolderChanges?
+                if let scope, let previous {
+                    changes = try FolderChanges.compare(previous.report, result, root: scope)
+                } else { changes = nil }
+                try Task.checkCancellation()
+                await self?.finishScan(id, prepared, policy.criteria, map: scope, changes: changes, openChanges: compareFolder)
             } catch { await self?.failed(id, error) }
         }
     }
-    private func finishScan(_ id: UUID, _ prepared: Catalog, _ settings: Criteria, map: String?) {
+    private func finishScan(_ id: UUID, _ prepared: Catalog, _ settings: Criteria, map: String?, changes: FolderChanges?, openChanges: Bool) {
         guard id == token else { return }
         if stopping { failed(id, CancellationError()); return }
         scanning = false
         operation = nil
         let result = prepared.report
         if let map {
-            showFolderMap(map, catalog: prepared)
+            showFolderMap(map, catalog: prepared, changes: changes, openChanges: openChanges)
             refresh()
             cue(result.problemCount > 0 || result.omitted > 0 ? .attention : .complete)
             record("Mapped \(result.visited.formatted()) entries read-only. \(result.problemCount) issues.")
@@ -500,13 +539,13 @@ final class Store: ObservableObject {
     }
 
     func review() {
-        guard !busy, !mappingFolder else { return }
+        guard !busy, !toolBusy, activeTool == nil, !mappingFolder else { return }
         pending = plan
         if !pending.items.isEmpty { panel = .confirm }
     }
 
     func confirm(personal: Bool) {
-        guard !busy, !mappingFolder, panel == .confirm, let settings = lastScan, let current = catalog, !pending.items.isEmpty,
+        guard !busy, !toolBusy, activeTool == nil, !mappingFolder, panel == .confirm, let settings = lastScan, let current = catalog, !pending.items.isEmpty,
               pending.items == plan.items, pending.personalCount == 0 || (personal && folderIsCurrent) else { return }
         let snapshot = pending
         panel = nil

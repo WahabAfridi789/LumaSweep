@@ -129,6 +129,13 @@ struct SpaceLens: View {
         }
     }
     var body: some View {
+        if store.mappingFolder, store.showingFolderChanges, let changes = store.folderChanges {
+            FolderChangesView(comparison: changes)
+        } else {
+            mapContent
+        }
+    }
+    @ViewBuilder private var mapContent: some View {
         let key = MapSearch(root:root,query:query,snapshot:store.lensCatalog?.id)
         let parent = current
         let rows = store.lensCatalog.map { LensRows($0,parent:parent) }
@@ -244,8 +251,20 @@ struct SpaceLens: View {
                         detail(visible.first { $0.path == (highlight ?? focused) })
                     }.frame(maxWidth:.infinity,alignment:.leading).frame(height:98,alignment:.leading)
                     if store.mappingFolder {
-                        Label("Read-only folder map  ·  No files can be moved here",systemImage:"lock.fill")
-                            .foregroundStyle(.secondary).frame(maxWidth:.infinity,alignment:.leading).padding(.vertical,8)
+                        HStack {
+                            Label("Read-only folder map", systemImage: "lock.fill").foregroundStyle(.secondary)
+                            Spacer()
+                            Button {
+                                clear()
+                                if store.folderChanges == nil { store.scan(compareFolder: true) }
+                                else { store.showingFolderChanges = true }
+                            } label: {
+                                Label(store.folderChanges == nil ? "Rescan & Compare" : "What changed?",
+                                      systemImage: "chart.bar.xaxis")
+                            }
+                            .help("Compare the immediate contents of the mapped root with the previous scan.")
+                            .controlSize(.large)
+                        }
                     } else {
                         HStack {
                             Text("\(picks.value.selected.count) selected · Up to \(bytes(picks.value.totals.estimate))")

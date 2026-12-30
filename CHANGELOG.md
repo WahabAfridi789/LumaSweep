@@ -2,6 +2,18 @@
 
 Each release has a versioned Git tag and a [GitHub release](https://github.com/WahabAfridi789/LumaSweep/releases) with installation notes. GitHub links the changes to their merged pull requests.
 
+## 4.0.0 · 2026-12-30
+
+[DMG installer](https://github.com/WahabAfridi789/LumaSweep/releases/download/v4.0.0/LumaSweep-4.0.0-arm64.dmg) · [ZIP](https://github.com/WahabAfridi789/LumaSweep/releases/download/v4.0.0/LumaSweep-4.0.0-arm64.zip) · [Release notes](https://github.com/WahabAfridi789/LumaSweep/releases/tag/v4.0.0)
+
+- Scan a workspace for installed dependencies and generated output across projects. Filter by technology or path, select all eligible folders, review rebuild instructions and confirm a move to Trash. Shared stores and ambiguous results stay protected.
+- Compare two Space Lens scans of the same folder to see what grew, shrank or disappeared.
+- Track free space and up to four folders with optional local history, refill detection, forecasts and low-space or growth notifications while LumaSweep runs.
+- Review CPU, memory pressure, battery, network and storage readings in Mac Health. Turn on the optional menu bar monitor for quicker access.
+- Verify a file on a local external drive with SHA-256, keep a searchable local archive index and restore without overwriting. Moving the original is a separate decision.
+- Inspect third-party apps and related files. Move only eligible, account-owned app bundles to Trash and keep support data in place.
+- Find the tools in the Go menu. See [the guide](Docs/Guide.md) for shortcuts, limits, recovery and safety checks.
+
 ## 3.6.0 · 2026-12-29
 
 [Download for Apple silicon](https://github.com/WahabAfridi789/LumaSweep/releases/download/v3.6.0/LumaSweep-3.6.0-arm64.zip) · [Release notes](https://github.com/WahabAfridi789/LumaSweep/releases/tag/v3.6.0)

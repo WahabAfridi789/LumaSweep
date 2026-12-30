@@ -1,12 +1,38 @@
 # LumaSweep
 
-**Explore your Mac’s storage, see what each file costs, and choose what goes to Trash.**
+**Find what filled your Mac, review generated folders across projects and see what changes after cleanup.**
 
-LumaSweep is a native SwiftUI app for macOS 14 and later. It maps folders down to hidden files, compares possible duplicates on your Mac, and keeps cleanup separate from exploration. There’s no account, telemetry, background service, or package download.
+[Download for Apple silicon](https://github.com/WahabAfridi789/LumaSweep/releases/download/v4.0.0/LumaSweep-4.0.0-arm64.dmg) · [ZIP](https://github.com/WahabAfridi789/LumaSweep/releases/download/v4.0.0/LumaSweep-4.0.0-arm64.zip) · [Installation](#install) · [User guide](Docs/Guide.md) · [Release notes](https://github.com/WahabAfridi789/LumaSweep/releases/tag/v4.0.0)
 
-![Smart Care showing the measured capacity, scan depth, folder scope and review options](Docs/Images/welcome.jpg)
+LumaSweep is a native SwiftUI app for macOS 14 and later. Scans and measurements run on your Mac. No accounts, telemetry, helper service or package installations are required. Storage Timeline and the menu bar monitor are optional. This build is signed locally and has no Apple notarization.
 
-[Download the latest release](https://github.com/WahabAfridi789/LumaSweep/releases/latest) · [Release history](CHANGELOG.md) · [Build from source](#build-from-source) · [User guide](Docs/Guide.md) · [Report an issue](https://github.com/WahabAfridi789/LumaSweep/issues)
+![Smart Care with free space, scan depth and shortcuts to the new tools](Docs/Images/welcome.jpg)
+
+## Clean development projects in one pass
+
+Open **Developer** and choose a projects folder. Search for `node_modules` or `.next`, filter by technology, or choose **Select All Eligible** across the entire workspace. Review the paths and rebuild hints, stop your servers and builds, then confirm the move to Trash.
+
+![Developer Cleanup with npm dependencies, Next.js output, Swift, Rust and Python projects](Docs/Images/tool-developer.jpg)
+
+LumaSweep checks project markers, generated contents, recent changes and exclusions before offering a move. React projects can qualify through their installed packages. The scanner also recognizes Next.js, Angular, Vite, Nuxt, SvelteKit, Astro, Python, Swift, Rust, Java, Kotlin, Flutter and .NET outputs. Generic build folders and ambiguous dependencies stay protected. Check for local edits before approving a whole folder. Reinstalling may need network or private registry access.
+
+**Shared Storage** measures common package caches, simulators and Docker Desktop storage separately. These can contain persistent data and never enter bulk cleanup. [Supported folder types and limits](Docs/Guide.md#developer-cleanup)
+
+## Catch storage growth and investigate slowdowns
+
+| Storage Timeline | Mac Health |
+| --- | --- |
+| ![Storage Timeline with a chart of free space and tracked folders](Docs/Images/tool-timeline.jpg) | ![Mac Health showing live CPU, memory pressure, battery and suggested actions](Docs/Images/tool-health.jpg) |
+| Track up to four folders, see what refilled, opt into alerts and choose how long history stays on this Mac. | Check live readings and act on a specific symptom. Enable the menu bar speedometer here or in General settings. |
+
+## Archive a file or inspect an app
+
+| Smart Archive | App Uninstaller |
+| --- | --- |
+| ![Smart Archive with a searchable index of verified external copies](Docs/Images/tool-archive.jpg) | ![App Uninstaller distinguishing an app from related protected files](Docs/Images/tool-removal.jpg) |
+| Copy one file to a local external drive, verify it and restore it later without overwriting a destination. Moving the original to Trash requires separate approval. | Inspect a third-party app and possible related data. Only eligible, account-owned app bundles can move to Trash. Related support data stays in place. |
+
+Use the **Go** menu to reach each tool directly. For keyboard shortcuts, press **Shift-Command** with **D** for Developer, **T** for Timeline, **A** for Archive, **U** for Uninstall or **H** for Mac Health.
 
 ## Will this download fit?
 
@@ -30,7 +56,7 @@ Readings stay on this Mac and stop when you leave the view. Measurements are est
 
 Start a **Quick** or **Deep** scan. Point at a cleanup category to see how much it contributes, or click it to review the individual files. **Compare scans** tracks up to eight scans with the same options and exclusions during this session. A lower junk total can reflect changed files or access, so check the volume’s free space separately.
 
-Use **Command-1** through **Command-8** to switch sections in sidebar order. In Settings, adjust the volume, try a sound, enable navigation clicks or switch off animations. Short sound effects are synthesized locally. Reduce Motion also disables animated movement.
+The original **Command-1** through **Command-8** shortcuts still open Smart Care through My Activity. In Settings, adjust the volume, try a sound, enable navigation clicks or switch off animations. Short sound effects are synthesized locally. Reduce Motion also disables animated movement.
 
 ## Start with a map
 
@@ -44,6 +70,12 @@ Use **Command-1** through **Command-8** to switch sections in sidebar order. In 
 2. Hover over a bubble, a tile or a list row. The same folder lights up in both views, the folder opens slightly, and a label shows its name and size. The percentage appears when both totals are complete. Reduce Motion keeps the information visible without the animation.
 3. Click a folder to go deeper. Search the current level, page through groups of 14, and use **⌘[** or **⌘]** to restore your place. Use the enclosing-folder menu to jump up several levels. Tiles divide the current page by measured bytes. Entries with zero, unknown or already-counted sizes stay in the list. Right-click to copy a path or show an item in Finder.
 4. Open **Partial Map** to search reported issues by path or reason. A blocked folder can hide an entire subtree. Only grant access you intend, then rescan. The dedicated folder map has no cleanup controls.
+
+### See what grew during a download or build
+
+Scan a folder before you start. Choose **Rescan & Compare** afterward to see which files or subfolders grew or shrank, largest changes first. Search the list and reveal an item in Finder. This read-only comparison stays in memory and uses the two most recent scans of the same folder.
+
+![Space Lens showing changes in the disk space used by three folders](Docs/Images/folder-changes.jpg)
 
 ### What the numbers mean
 
@@ -94,9 +126,10 @@ Read the [user guide](Docs/Guide.md) for permissions, scan limits, protected loc
 
 ## Install
 
-For an Apple silicon release, extract the Mac ZIP from [Releases](https://github.com/WahabAfridi789/LumaSweep/releases), move **LumaSweep.app** to Applications, and launch it. Keep one installed copy if you use Open at Login.
-
-The personal build is ad-hoc signed with the hardened runtime. It has no Developer ID signature or Apple notarization. If Gatekeeper blocks a download, build from the reviewed source below. Keep system protections enabled.
+1. On an **Apple silicon Mac with macOS 14 or later**, quit any running copy of LumaSweep. Download the DMG from [GitHub Releases](https://github.com/WahabAfridi789/LumaSweep/releases/latest). The release notes include SHA-256 checksums for both downloads.
+2. Open the DMG, drag **LumaSweep** to **Applications**, wait for the copy and eject the disk image. For the ZIP, unzip it and move **LumaSweep.app** to Applications instead. Keep one installed copy if you use Open at Login.
+3. Open LumaSweep from Applications. This build uses a local ad-hoc signature and hardened runtime. It has no Developer ID signature or Apple notarization.
+4. If macOS cannot verify the developer and you have verified and trust this download, follow [Apple’s first-launch instructions](https://support.apple.com/en-us/102445). After attempting to open it, go to **System Settings → Privacy & Security → Open Anyway** if available, then confirm. Keep Gatekeeper enabled. Stop if macOS reports malware, damage or tampering.
 
 ## Build from source
 
@@ -121,6 +154,7 @@ The build script draws the app icon from Swift source, packages the app and sign
 
 | Area | Code |
 | --- | --- |
+| Maintenance tools | [Developer Cleanup](Sources/LumaSweep/DeveloperCleanup.swift), [Storage Timeline](Sources/LumaSweep/StorageTimeline.swift), [Mac Health](Sources/LumaSweep/MacVitals.swift), [Smart Archive](Sources/LumaSweep/SmartArchive.swift) and [App Uninstaller](Sources/LumaSweep/AppRemoval.swift) provide separate scanning and validation logic. |
 | Read-only storage map | [StorageMap](Sources/LumaSweep/StorageMap.swift) walks directories using file descriptors and stores compact child ranges. [SpaceLens](Sources/LumaSweep/SpaceLens.swift) renders one page at a time. [LensInteraction](Sources/LumaSweep/LensInteraction.swift) handles hit testing and history. [Treemap](Sources/LumaSweep/Treemap.swift) partitions the current page by size. |
 | Experience | [HomeStart](Sources/LumaSweep/HomeStart.swift) and [Dashboard](Sources/LumaSweep/Dashboard.swift) present disk usage and [scan comparisons](Sources/LumaSweep/ScanComparison.swift). [Feedback](Sources/LumaSweep/Feedback.swift) generates and plays short UI effects. |
 | Discovery | [Scanner](Sources/LumaSweep/Scanner.swift), [Inventory](Sources/LumaSweep/Inventory.swift) and [Matching](Sources/LumaSweep/Matching.swift) produce reports. [Catalog](Sources/LumaSweep/Catalog.swift) indexes them for browsing and filtering. |
