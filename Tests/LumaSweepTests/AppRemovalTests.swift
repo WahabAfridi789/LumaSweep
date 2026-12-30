@@ -80,3 +80,113 @@ final class AppRemovalTests: XCTestCase {
         XCTAssertTrue(trash.calls.isEmpty)
     }
 }
+
+extension AppRemovalTests {
+    private var registeredRemover: AppRemoval {
+        var engine = remover
+        let path = app
+        let owner = identifier
+        engine.registered = { id in id == owner ? [path] : [] }
+        return engine
+    }
+
+    @discardableResult
+    private func fixture(_ relative: String, age: Int = 14) throws -> String {
+        let path = home + "/Library/" + relative
+        let url = URL(fileURLWithPath: path)
+        try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data([1, 2, 3]).write(to: url)
+        try fm.setAttributes([.modificationDate: Date().addingTimeInterval(-Double(age) * 86400)], ofItemAtPath: path)
+        return path
+    }
+
+    func testExplicitRelatedReviewKeepsPersonalSharedAndNewFilesProtected() throws {
+        let cache = try fixture("Caches/\(identifier)/assets/build.cache")
+        let log = try fixture("Logs/\(identifier)/trace.log")
+        let prefs = try fixture("Preferences/\(identifier).plist")
+        let agent = try fixture("LaunchAgents/\(identifier).plist")
+        try fixture("Application Support/\(identifier)/personal.cache")
+        try fixture("Containers/\(identifier)/foo.cache")
+        try fixture("Caches/\(identifier).helper/assets.cache")
+        try fixture("Caches/\(identifier)/recent.cache", age: 1)
+        try fixture("Caches/\(identifier)/work.pdf")
+        try fixture("Caches/\(identifier)/photos.jpg")
+        try fixture("Caches/\(identifier)/project/package.json")
+        try fixture("Caches/\(identifier)/project/temp.cache")
+        try fm.createSymbolicLink(atPath: home + "/Library/Caches/\(identifier)/linked.cache", withDestinationPath: prefs)
+        let engine = registeredRemover
+        let review = try engine.inspect(app)
+        XCTAssertEqual(review.related.count, 6)
+        XCTAssertTrue(review.related.contains { $0.path == agent })
+        XCTAssertEqual(Set(review.candidates.map(\.path)), [cache, log])
+        XCTAssertThrowsError(try engine.removeRelated(review, paths: [cache], confirmed: false))
+        XCTAssertThrowsError(try engine.removeRelated(review, paths: [cache, prefs], confirmed: true))
+        XCTAssertThrowsError(try engine.removeRelated(review, paths: [agent], confirmed: true))
+        XCTAssertTrue(trash.calls.isEmpty)
+        let result = try engine.removeRelated(review, paths: [cache], confirmed: true)
+        XCTAssertEqual(result.moved.map(\.path), [cache])
+        XCTAssertEqual(trash.calls, [cache])
+    }
+
+    func testMissingAndMultipleRegistrationsExclusionsAndChangesBlockRelatedCleanup() throws {
+        let log = try fixture("Logs/\(identifier)/demo.log")
+        var engine = registeredRemover
+        let review = try engine.inspect(app)
+        XCTAssertEqual(review.candidates.map(\.path), [log])
+        let path = app
+        for registrations in [[String](), [path, "/Other.app"], ["/Different.app"]] {
+            engine.registered = { _ in registrations }
+            XCTAssertTrue(try engine.inspect(app).candidates.isEmpty)
+            XCTAssertThrowsError(try engine.removeRelated(review, paths: [log], confirmed: true))
+        }
+        engine = registeredRemover
+        engine.exclusions = [home + "/Library/Logs"]
+        XCTAssertTrue(try engine.inspect(app).candidates.isEmpty)
+        XCTAssertThrowsError(try engine.removeRelated(review, paths: [log], confirmed: true))
+        engine = registeredRemover
+        engine.active = { _, _ in true }
+        XCTAssertThrowsError(try engine.removeRelated(review, paths: [log], confirmed: true))
+        try Data([9]).write(to: URL(fileURLWithPath: log))
+        let result = try registeredRemover.removeRelated(review, paths: [log], confirmed: true)
+        XCTAssertEqual(result.failures.count, 1)
+        XCTAssertTrue(trash.calls.isEmpty)
+    }
+
+    func testPossibleLeftoversAreBoundedAndReadOnly() throws {
+        try fixture("Preferences/\(identifier).plist")
+        try fixture("Preferences/com.apple.test.plist")
+        try fixture("Preferences/group.shared.test.plist")
+        let orphan = try fixture("Preferences/org.sample.Gone.plist")
+        let agent = try fixture("LaunchAgents/net.example.Other.plist")
+        var engine = registeredRemover
+        let items = try engine.possibleLeftovers()
+        XCTAssertEqual(Set(items.map(\.path)), [orphan, agent])
+        XCTAssertTrue(items.allSatisfy(\.candidates.isEmpty))
+        XCTAssertEqual(try engine.possibleLeftovers(limit: 1).count, 1)
+        engine.exclusions = [orphan]
+        XCTAssertEqual(try engine.possibleLeftovers().map(\.path), [agent])
+        XCTAssertTrue(trash.calls.isEmpty)
+    }
+}
+
+extension AppRemovalTests {
+    func testCaseVariantDataAndLateFileReplacementStayProtected() throws {
+        try fixture("Caches/\(identifier.lowercased())/preview.cache")
+        let log = try fixture("Logs/\(identifier)/demo.log")
+        var engine = registeredRemover
+        let review = try engine.inspect(app)
+        XCTAssertEqual(review.candidates.map(\.path), [log])
+        var checks = 0
+        let path = app
+        engine.registered = { _ in
+            checks += 1
+            if checks == 2 {
+                try? Data([0, 1]).write(to: URL(fileURLWithPath: log), options: .atomic)
+            }
+            return [path]
+        }
+        let outcome = try engine.removeRelated(review, paths: [log], confirmed: true)
+        XCTAssertEqual(outcome.failures.count, 1)
+        XCTAssertTrue(trash.calls.isEmpty)
+    }
+}

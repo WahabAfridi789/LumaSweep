@@ -113,3 +113,70 @@ final class StorageTimelineTests: XCTestCase {
         XCTAssertThrowsError(try folder.measure(layout: layout))
     }
 }
+
+extension StorageTimelineTests {
+    private func reading(_ hours: Int, _ size: Int64, inode: ino_t = 2) -> TimelinePoint {
+        var sample = point(hours)
+        sample.sources = [GuardianSource.npm.rawValue: .init(device: 1, inode: inode, bytes: gb * size)]
+        return sample
+    }
+
+    func testGuardianFindsCumulativeGrowthAndResetsAtGapsOrReplacements() throws {
+        var history = TimelineHistory(points: [reading(24, 1), reading(12, 2), reading(0, 3)], guardian: true)
+        let trend = try XCTUnwrap(history.sourceTrends.first)
+        XCTAssertEqual(trend.source, .npm)
+        XCTAssertEqual(trend.growth, 2 * gb)
+        XCTAssertTrue(trend.unusual)
+        XCTAssertNotNil(history.alert)
+        XCTAssertFalse(history.alert?.contains("npm") == true)
+        for middle in [reading(1, 1, inode: 8), point(1)] {
+            history.points = [reading(2, 1), middle, reading(0, 8)]
+            XCTAssertNil(history.sourceTrends.first?.growth)
+            XCTAssertNil(history.alert)
+        }
+        history.points = [reading(25, 1), reading(0, 8)]
+        XCTAssertNil(history.alert)
+        history.guardian = false
+        XCTAssertTrue(history.sourceTrends.isEmpty)
+    }
+
+    @MainActor func testGuardianConsentAndSeparateErasure() throws {
+        let suite = "GuardianTests.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let legacy = TimelineHistory(points: [point(2)])
+        defaults.set(try JSONEncoder().encode(legacy), forKey: StorageTimeline.key)
+        let old = StorageTimeline(preferences: defaults)
+        XCTAssertTrue(old.enabled)
+        XCTAssertNil(old.history?.guardian)
+        let history = TimelineHistory(points: [reading(2, 2), reading(0, 5)], guardian: true)
+        defaults.set(try JSONEncoder().encode(history), forKey: StorageTimeline.key)
+        let controller = StorageTimeline(preferences: defaults)
+        XCTAssertTrue(controller.history?.guardian == true)
+        controller.setGuardian(false)
+        let saved = try XCTUnwrap(StorageTimeline(preferences: defaults).history)
+        XCTAssertEqual(saved.points.count, 2)
+        XCTAssertTrue(saved.points.allSatisfy { $0.sources == nil })
+        XCTAssertFalse(saved.guardian == true)
+        XCTAssertNil(saved.alert)
+    }
+
+    func testGuardianSkipsIncompleteReadingsReusesTrackedFoldersAndKeepsNamesPrivate() throws {
+        let manager = FileManager.default
+        let resolved = try XCTUnwrap(realpath(manager.temporaryDirectory.path, nil))
+        defer { free(resolved) }
+        let layout = HomeLayout(home: String(cString: resolved) + "/Guardian-\(UUID())")
+        let path = GuardianSource.downloads.path(layout)
+        try manager.createDirectory(atPath: path, withIntermediateDirectories: true)
+        defer { try? manager.removeItem(atPath: layout.home) }
+        try Data([1, 2]).write(to: URL(fileURLWithPath: path + "/PrivateName.txt"))
+        let folder = try TimelineFolder.validate(path, layout: layout)
+        let sample = try GuardianSource.measure(layout, watched: [], sizes: [:])
+        XCTAssertEqual(sample["downloads"]?.bytes, try folder.measure(layout: layout))
+        XCTAssertFalse(String(decoding: try JSONEncoder().encode(sample), as: UTF8.self).contains("PrivateName"))
+        XCTAssertTrue(try GuardianSource.measure(layout, watched: [], sizes: [:], limit: 0).isEmpty)
+        XCTAssertTrue(try GuardianSource.measure(layout, watched: [], sizes: [:], deadline: .now).isEmpty)
+        let cached = try GuardianSource.measure(layout, watched: [folder], sizes: [folder.id: 1337], limit: 0)
+        XCTAssertEqual(cached["downloads"]?.bytes, 1337)
+    }
+}
