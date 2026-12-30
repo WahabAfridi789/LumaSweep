@@ -149,8 +149,16 @@ final class Store: ObservableObject {
     @Published private(set) var activeTool: MacTool?
     @Published var toolBusy = false
     var galleryPreview = false
-    @Published var menuBarEnabled = false {
-        didSet { preferences?.set(menuBarEnabled, forKey: "menuBarMonitor") }
+    @Published private var menuBarVisible = false
+    var menuBarEnabled: Bool {
+        get { menuBarVisible }
+        set {
+            // MenuBarExtra can write its current visibility back during scene updates.
+            // Publishing an unchanged value here restarts that same update.
+            guard newValue != menuBarVisible else { return }
+            menuBarVisible = newValue
+            preferences?.set(newValue, forKey: "menuBarMonitor")
+        }
     }
     func showTool(_ tool: MacTool) {
         guard canNavigate else { return }
@@ -232,7 +240,7 @@ final class Store: ObservableObject {
         folderChanges = nil
         let old = folderCatalog
         folderCatalog = next
-        if let old { DispatchQueue.global(qos:.utility).async { withExtendedLifetime(old) {} } }
+        old?.retire()
     }
     var report: Report? {
         get { catalog?.report }
@@ -245,8 +253,7 @@ final class Store: ObservableObject {
         if !pending.items.isEmpty { pending = Plan(items:[]) }
         stats = next?.statistics(excluding:selection.exclusions) ?? Statistics()
         catalog = next
-        // Release large retained buffers away from the event loop.
-        if let old { DispatchQueue.global(qos:.utility).async { withExtendedLifetime(old) {} } }
+        old?.retire()
     }
     let feed = ProgressFeed()
     @Published private(set) var scanning = false
@@ -309,7 +316,7 @@ final class Store: ObservableObject {
         let saved = PathMemory(preferences: exclusionDefaults ?? (layout == .current ? .standard : nil))
         self.memory = saved
         if let defaults {
-            menuBarEnabled = defaults.bool(forKey: "menuBarMonitor")
+            menuBarVisible = defaults.bool(forKey: "menuBarMonitor")
             sound = defaults.object(forKey: "effects") as? Bool ?? true
             navigationSounds = defaults.bool(forKey: "navigationCues")
             animations = defaults.object(forKey: "motion") as? Bool ?? true

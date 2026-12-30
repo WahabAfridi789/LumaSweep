@@ -2,9 +2,11 @@
 
 **Find what filled your Mac, review generated folders across projects and see what changes after cleanup.**
 
-[Download for Apple silicon](https://github.com/WahabAfridi789/LumaSweep/releases/download/v4.0.0/LumaSweep-4.0.0-arm64.dmg) · [ZIP](https://github.com/WahabAfridi789/LumaSweep/releases/download/v4.0.0/LumaSweep-4.0.0-arm64.zip) · [Installation](#install) · [User guide](Docs/Guide.md) · [Release notes](https://github.com/WahabAfridi789/LumaSweep/releases/tag/v4.0.0)
+[Download for Apple silicon](https://github.com/WahabAfridi789/LumaSweep/releases/download/v4.0.1/LumaSweep-4.0.1-arm64.dmg) · [ZIP](https://github.com/WahabAfridi789/LumaSweep/releases/download/v4.0.1/LumaSweep-4.0.1-arm64.zip) · [Installation](#install) · [User guide](Docs/Guide.md) · [Release notes](https://github.com/WahabAfridi789/LumaSweep/releases/tag/v4.0.1)
 
 LumaSweep is a native SwiftUI app for macOS 14 and later. Scans and measurements run on your Mac. No accounts, telemetry, helper service or package installations are required. Storage Timeline and the menu bar monitor are optional. This build is signed locally and has no Apple notarization.
+
+**New in 4.0.1** · Fixes a launch freeze and reduces memory use during large scans. In three local tests with 180,000 paths and 50,000 selectable files per scan, median peak resident memory fell from 282 MB to 176 MB. [How we measured it](#test-and-reproduce-the-gallery) · [Updating from 4.0.0](Docs/Guide.md#updating-from-400)
 
 ![Smart Care with free space, scan depth and shortcuts to the new tools](Docs/Images/welcome.jpg)
 
@@ -127,7 +129,7 @@ Read the [user guide](Docs/Guide.md) for permissions, scan limits, protected loc
 ## Install
 
 1. On an **Apple silicon Mac with macOS 14 or later**, quit any running copy of LumaSweep. Download the DMG from [GitHub Releases](https://github.com/WahabAfridi789/LumaSweep/releases/latest). The release notes include SHA-256 checksums for both downloads.
-2. Open the DMG, drag **LumaSweep** to **Applications**, wait for the copy and eject the disk image. For the ZIP, unzip it and move **LumaSweep.app** to Applications instead. Keep one installed copy if you use Open at Login.
+2. Open the DMG, drag **LumaSweep** to **Applications**, choose **Replace** if upgrading, wait for the copy and eject the disk image. For the ZIP, unzip it and move **LumaSweep.app** to Applications instead. Keep one installed copy if you use Open at Login.
 3. Open LumaSweep from Applications. This build uses a local ad-hoc signature and hardened runtime. It has no Developer ID signature or Apple notarization.
 4. If macOS cannot verify the developer and you have verified and trust this download, follow [Apple’s first-launch instructions](https://support.apple.com/en-us/102445). After attempting to open it, go to **System Settings → Privacy & Security → Open Anyway** if available, then confirm. Keep Gatekeeper enabled. Stop if macOS reports malware, damage or tampering.
 
@@ -169,7 +171,10 @@ Dependencies are Apple frameworks and system libraries, including SwiftUI, AppKi
 
 ~~~sh
 LUMA_BENCH_UI=1 LUMA_BENCH_SCAN=1 xcrun swift test -c release
+LUMA_BENCH_MEMORY=1 xcrun swift test -c release --filter MemoryChecks.testRepeatedLargeScans
 LUMA_GALLERY_DIR="$PWD/.build/gallery" xcrun swift test -c release --filter GalleryTests
 ~~~
+
+Run the memory check in its own test process. It builds three successive reports with 180,000 paths and 50,000 selectable files each, keeps the previous report available until replacement, and then clears the results. Compare live allocations (`liveHeap`), process memory (`footprint`) and peak resident memory (`peakRSS`) in bytes between builds on the same Mac. Peak memory covers the entire test process and never decreases during a run.
 
 The UI benchmark measures hosted SwiftUI layout and display work. It does not measure GPU frame delivery. When reporting a bug, include your macOS version, architecture and reproduction steps. Redact private paths and screenshots.

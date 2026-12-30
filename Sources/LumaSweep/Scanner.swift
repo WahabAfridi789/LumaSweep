@@ -3,6 +3,17 @@ import AppKit
 import Darwin
 
 enum SafeFS {
+    // Many paths survive for the lifetime of a scan. Reserve the final UTF-8
+    // length once to avoid storing spare growth capacity for each long name.
+    static func childPath(_ name: String, in directory: String) -> String {
+        var path = String()
+        path.reserveCapacity(directory.utf8.count + 1 + name.utf8.count)
+        path.append(directory)
+        path.append("/")
+        path.append(name)
+        return path
+    }
+
     static func failure(_ number: Int32 = errno) -> Error {
         POSIXError(POSIXErrorCode(rawValue: number) ?? .EIO)
     }
@@ -187,7 +198,7 @@ struct FolderScanner {
                     previous = Date()
                     progress(ProgressUpdate(label: label, visited: report.visited,location:path,routineBytes:routineBytes))
                 }
-                let location = path + "/" + name
+                let location = SafeFS.childPath(name, in: path)
                 do {
                     let st = try SafeFS.child(name, in: fd)
                     guard st.device == device, st.uid == getuid(), !st.restricted else { continue }

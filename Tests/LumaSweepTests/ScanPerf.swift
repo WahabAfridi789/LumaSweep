@@ -135,7 +135,7 @@ extension ScanPerf {
         XCTAssertEqual(result.nodes["/home/A/B"]?.size,11)
         XCTAssertEqual(result.nodes["/other"]?.size,19)
         XCTAssertNil(result.nodes["/home/C"])
-        XCTAssertEqual(result.parents["/home/A/one"],"/home/A")
+        XCTAssertEqual(result.nodes["/home/A/one"]?.parent,"/home/A")
     }
 
     func testEqualPrefixIsInsufficientAndLargeReadsAreCancellable() throws {

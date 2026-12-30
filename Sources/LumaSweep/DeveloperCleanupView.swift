@@ -31,6 +31,7 @@ struct DeveloperCleanupView: View {
     }
     private var visible: [DeveloperArtifact] {
         if reviewing { return chosen }
+        if family == nil && query.isEmpty { return scan?.rows ?? [] }
         return scan?.rows.filter {
             (family == nil || $0.family == family) && (query.isEmpty || $0.path.localizedStandardContains(query))
         } ?? []
@@ -55,7 +56,7 @@ struct DeveloperCleanupView: View {
 
     private func run(moving: Bool) {
         guard !sample, work == nil, store.canNavigate, !folder.isEmpty else { return }
-        let plan = chosen
+        let plan = moving ? chosen : []
         if moving {
             guard reviewing, stoppedBuilds, !plan.isEmpty else { return }
             store.toolBusy = true
@@ -152,7 +153,7 @@ struct DeveloperCleanupView: View {
         .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onDisappear { if !store.toolBusy { work?.cancel() } }
-        .alert("Move \(countLabel(chosen.count, "folder")) to Trash?", isPresented: $confirming) {
+        .alert("Move \(countLabel(selected.count, "folder")) to Trash?", isPresented: $confirming) {
             Button("Cancel", role: .cancel) {}
             Button("Move to Trash", role: .destructive) { run(moving: true) }
         } message: {
@@ -176,12 +177,16 @@ struct DeveloperCleanupView: View {
 
     @ViewBuilder private func results(_ scan: DeveloperSweep.Scan) -> some View {
         let rows = visible
-        let eligible = Set(rows.filter(\.selectable).map(\.path))
-        let plan = chosen
+        // Keep only paths in the selection. Materialize a full plan for
+        // review or a confirmed move, including selections hidden by filters.
+        let total = scan.rows.reduce(Int64(0)) {
+            $0 + ($1.selectable && selected.contains($1.path) ? $1.size : 0)
+        }
         if reviewing {
-            Text("Review all \(plan.count) folders, including any hidden by search. Custom edits inside them move too. Reinstalling may require network access.")
+            Text("Review all \(selected.count) folders, including any hidden by search. Custom edits inside them move too. Reinstalling may require network access.")
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         } else {
+            let eligible = rows.lazy.filter(\.selectable).map(\.path)
             HStack(spacing: 11) {
                 TextField("Find a project or folder", text: $query).textFieldStyle(.roundedBorder)
                 Picker("Technology", selection: $family) {
@@ -191,7 +196,7 @@ struct DeveloperCleanupView: View {
                     }
                 }.labelsHidden().frame(width: 160)
                 Button("Select All Eligible (\(eligible.count))") { selected.formUnion(eligible) }
-                    .disabled(eligible.isEmpty || eligible.isSubset(of: selected))
+                    .disabled(eligible.allSatisfy { selected.contains($0) })
                 Button("Clear") { selected.removeAll() }.disabled(selected.isEmpty)
             }
         }
@@ -210,7 +215,7 @@ struct DeveloperCleanupView: View {
                 .toggleStyle(.checkbox)
         } else {
             HStack {
-                Text("\(countLabel(scan.rows.count, "folder")) found  ·  \(scan.rows.filter { !$0.selectable }.count) protected")
+                Text("\(countLabel(scan.rows.count, "folder")) found  ·  \(scan.rows.lazy.filter { !$0.selectable }.count) protected")
                 Spacer()
                 if scan.skipped > 0 {
                     Label("\(scan.skipped) skipped or limited", systemImage: "exclamationmark.triangle").foregroundStyle(.yellow)
@@ -221,17 +226,17 @@ struct DeveloperCleanupView: View {
         Divider()
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                Text("Up to \(bytes(plan.reduce(0) { $0 + $1.size }))").font(.title3.bold()).monospacedDigit()
-                Text("\(plan.count) selected  ·  Trash still uses disk space").font(.caption).foregroundStyle(.secondary)
+                Text("Up to \(bytes(total))").font(.title3.bold()).monospacedDigit()
+                Text("\(selected.count) selected  ·  Trash still uses disk space").font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
             if reviewing {
                 Button("Back") { reviewing = false; stoppedBuilds = false }
                 Button("Move to Trash…") { confirming = true }
-                    .buttonStyle(.borderedProminent).tint(.red).disabled(!stoppedBuilds || plan.isEmpty)
+                    .buttonStyle(.borderedProminent).tint(.red).disabled(!stoppedBuilds || selected.isEmpty)
             } else {
                 Button("Review Selection…") { reviewing = true }
-                    .buttonStyle(.borderedProminent).tint(.indigo).disabled(plan.isEmpty)
+                    .buttonStyle(.borderedProminent).tint(.indigo).disabled(selected.isEmpty)
             }
         }.controlSize(.large)
     }

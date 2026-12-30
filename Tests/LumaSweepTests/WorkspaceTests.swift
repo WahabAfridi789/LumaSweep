@@ -1,3 +1,4 @@
+import Combine
 import Darwin
 import XCTest
 import IOKit.ps
@@ -43,6 +44,27 @@ final class WorkspaceTests: XCTestCase {
         let reported = HealthAdvice.suggestions(disk: .init(total: 40_000_000_000, free: 5_000_000_000),
             history: history, battery: .init(level: 9, power: "On battery", health: nil), thermal: .critical, estimate: 500)
         XCTAssertEqual(reported.map(\.action), [.space, .cpu, .battery, .cleanup, .timeline])
+    }
+
+    @MainActor func testMenuBarVisibilityWritebacksOnlyPublishChanges() throws {
+        let suite = "LumaSweep.MenuBar." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = Store(layout: HomeLayout(home: "/fixture"), preferences: defaults)
+        var changes = 0
+        let observation = store.objectWillChange.sink { changes += 1 }
+        defer { observation.cancel() }
+
+        for _ in 0..<20 { store.menuBarEnabled = false }
+        XCTAssertEqual(changes, 0)
+        XCTAssertNil(defaults.object(forKey: "menuBarMonitor"))
+        store.menuBarEnabled = true
+        for _ in 0..<20 { store.menuBarEnabled = true }
+        XCTAssertEqual(changes, 1)
+        XCTAssertTrue(defaults.bool(forKey: "menuBarMonitor"))
+        store.menuBarEnabled = false
+        XCTAssertEqual(changes, 2)
+        XCTAssertFalse(defaults.bool(forKey: "menuBarMonitor"))
     }
 
     @MainActor func testToolsRespectLocksAndPreservePageAndPreferences() throws {

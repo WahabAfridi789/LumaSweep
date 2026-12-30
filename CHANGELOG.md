@@ -2,6 +2,19 @@
 
 Each release has a versioned Git tag and a [GitHub release](https://github.com/WahabAfridi789/LumaSweep/releases) with installation notes. GitHub links the changes to their merged pull requests.
 
+## 4.0.1 · 2026-12-30
+
+[DMG installer](https://github.com/WahabAfridi789/LumaSweep/releases/download/v4.0.1/LumaSweep-4.0.1-arm64.dmg) · [ZIP](https://github.com/WahabAfridi789/LumaSweep/releases/download/v4.0.1/LumaSweep-4.0.1-arm64.zip) · [Release notes](https://github.com/WahabAfridi789/LumaSweep/releases/tag/v4.0.1)
+
+- Fix a launch freeze caused by repeatedly writing the same menu bar visibility setting.
+- Reduce memory during large scans, duplicate checks and developer project reviews. Canceling a rescan still preserves the previous results.
+- Keep fewer image previews in memory and release cached previews when macOS signals memory pressure. Previews regenerate as needed.
+- Preserve scan limits, exclusions, byte-for-byte duplicate checks and confirmations before moving anything to Trash.
+
+In three local release-mode runs of the [large-report benchmark](README.md#test-and-reproduce-the-gallery), median peak resident memory fell from 282 MB to 176 MB. The test process used a median of 24 MB after clearing results, down from 114 MB. These figures describe synthetic reports on one Mac. Actual memory use varies by workload.
+
+[Updating from 4.0.0](Docs/Guide.md#updating-from-400) · [Compare changes](https://github.com/WahabAfridi789/LumaSweep/compare/v4.0.0...v4.0.1)
+
 ## 4.0.0 · 2026-12-30
 
 [DMG installer](https://github.com/WahabAfridi789/LumaSweep/releases/download/v4.0.0/LumaSweep-4.0.0-arm64.dmg) · [ZIP](https://github.com/WahabAfridi789/LumaSweep/releases/download/v4.0.0/LumaSweep-4.0.0-arm64.zip) · [Release notes](https://github.com/WahabAfridi789/LumaSweep/releases/tag/v4.0.0)

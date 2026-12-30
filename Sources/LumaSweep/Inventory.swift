@@ -141,7 +141,7 @@ struct Inventory {
                 }
                 if name == "." || name == ".." { continue }
                 if !checkProject && name.hasPrefix(".") { continue }
-                let location = path + "/" + name
+                let location = SafeFS.childPath(name, in: path)
                 do {
                     let st = try SafeFS.child(name,in:fd)
                     guard st.device == base.device, (st.regular || st.directory),

@@ -297,5 +297,6 @@ struct Thumbnail: View {
                 let result = await ThumbnailPool.shared.load(target,pixels:pixels)
                 if !Task.isCancelled { image = result }
             }
+            .onDisappear { image = nil }
     }
 }

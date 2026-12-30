@@ -31,8 +31,7 @@ struct ScanMap {
             index.limited = true
             return
         }
-        index.nodes[file] = SpaceNode(path:file,directory:false,size:size,files:1)
-        index.parents[file] = parent
+        index.nodes[file] = .init(parent: parent, size: size, files: 1, directory: false)
         index.children[parent,default:[]].append(file)
     }
 
@@ -44,8 +43,7 @@ struct ScanMap {
             index.limited = true
             return
         }
-        index.nodes[path] = SpaceNode(path:path,directory:true,size:0,files:0)
-        index.parents[path] = parent
+        index.nodes[path] = .init(parent: parent, size: 0, files: 0, directory: true)
         index.children[parent,default:[]].append(path)
     }
 
@@ -54,7 +52,7 @@ struct ScanMap {
         index.total += bytes
         var path = directory
         while !path.isEmpty {
-            if let parent = index.parents[path] {
+            if let parent = index.nodes[path]?.parent {
                 index.nodes[path]?.size += bytes
                 index.nodes[path]?.files += files
                 path = parent

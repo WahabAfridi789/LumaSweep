@@ -107,14 +107,14 @@ struct Criteria: Equatable {
 }
 
 struct Fingerprint: Equatable {
-    let device: dev_t
     let inode: ino_t
     let size, allocated: Int64
     let modified, changed: Int
     let modifiedNS, changedNS: Int
+    let device: dev_t
     let flags: UInt32
-    let mode: mode_t
     let uid: uid_t
+    let mode: mode_t
     let links: UInt16
     var date: Date { Date(timeIntervalSince1970: Double(modified)) }
     var directory: Bool { mode & S_IFMT == S_IFDIR }
