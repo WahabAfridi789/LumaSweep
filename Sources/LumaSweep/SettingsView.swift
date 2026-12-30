@@ -186,9 +186,11 @@ struct SettingsView: View {
                 Toggle("Menu bar monitor", isOn: $store.menuBarEnabled).labelsHidden()
             }
             Divider()
-            SettingRow("Storage Timeline", "Choose folders, retention and low-space alerts.") {
+            SettingRow("Storage Guardian", "Track folder growth and low space in Timeline.") {
                 Button("Open Timeline") { store.showTool(.timeline) }
             }
+            Divider()
+            UpdateSettingsRow(center: store.updates)
             Divider()
             SettingRow("Animate transitions", reduceMotion ? "Reduce Motion is active in macOS." : "Animate navigation and hover effects.") {
                 Toggle("Animate transitions", isOn: $store.animations).labelsHidden()

@@ -8,13 +8,19 @@ struct LumaSweep: App {
     var body: some Scene {
         Window("LumaSweep", id: "main") {
             RootView().environmentObject(store)
-                .onAppear { store.refresh(); store.timeline.start(); NSApp.activate(ignoringOtherApps: true) }
-                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in store.refresh() }
+                .onAppear { store.refresh(); store.timeline.start(); store.updates.checkIfDue(); NSApp.activate(ignoringOtherApps: true) }
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in store.refresh(); store.updates.checkIfDue() }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1040, height: 670)
         .windowResizability(.contentMinSize)
         .commands {
+            CommandGroup(after: .appInfo) {
+                Button("Check for Updates…") {
+                    store.showTool(.updates)
+                    store.updates.check()
+                }.disabled(!store.canNavigate)
+            }
             CommandGroup(replacing: .newItem) {
                 Button("Scan") { store.scan() }.keyboardShortcut("r")
                     .disabled(!store.canNavigate || store.showingPerformance || store.settingsSection != nil || store.activeTool != nil)
@@ -138,8 +144,9 @@ struct Sidebar: View {
     @Environment(\.accessibilityReduceMotion) private var reduce
     var body: some View {
         let compact = store.compact
-        VStack(alignment:.leading,spacing:6) {
+        VStack(alignment:.leading,spacing:4) {
             ForEach(Page.primary) { row($0) }
+            toolLink(.downloads, compact: compact)
             toolLink(.developer, compact: compact)
             toolLink(.health, compact: compact)
             Spacer(minLength:12)
@@ -150,6 +157,7 @@ struct Sidebar: View {
                                 in: RoundedRectangle(cornerRadius: 14).inset(by: -10))
                     .accessibilityLabel("Settings").accessibilityAddTraits(store.settingsSection == nil ? [] : .isSelected)
                     .help("Settings (⌘,)")
+                UpdateIndicator(center: store.updates)
                 if !compact {
                     Button { store.panel = .help } label: { Image(systemName:"questionmark.circle").frame(width:22,height:21) }
                         .help("How LumaSweep works")
@@ -160,7 +168,7 @@ struct Sidebar: View {
                 }
             }.buttonStyle(.plain).foregroundStyle(.white.opacity(0.75)).padding(.horizontal,11).padding(.top,3)
         }
-        .foregroundStyle(.white).padding(.horizontal,14).padding(.top,compact ? 74 : 54).padding(.bottom,15)
+        .foregroundStyle(.white).padding(.horizontal,14).padding(.top,compact ? 58 : 48).padding(.bottom,15)
         .overlay(alignment:.trailing) { Rectangle().fill(.white.opacity(compact ? 0 : 0.065)).frame(width:1) }
     }
     private func toolLink(_ tool: MacTool, compact: Bool) -> some View {

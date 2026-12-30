@@ -3,12 +3,24 @@ import Darwin
 
 protocol TrashMoving {
     func move(_ url: URL) throws
+    func move(_ url: URL, estimatedBytes: Int64) throws
+}
+
+extension TrashMoving {
+    func move(_ url: URL, estimatedBytes: Int64) throws { try move(url) }
 }
 
 struct MacTrash: TrashMoving {
-    func move(_ url: URL) throws {
-        var destination: NSURL?
-        try FileManager.default.trashItem(at: url, resultingItemURL: &destination)
+    private let batch = UUID()
+
+    func move(_ url: URL) throws { try move(url, estimatedBytes: 0) }
+
+    func move(_ url: URL, estimatedBytes: Int64) throws {
+        try CleanupHistory.shared.trackMove(url.path, batch: batch, estimatedBytes: estimatedBytes) {
+            var destination: NSURL?
+            try FileManager.default.trashItem(at: url, resultingItemURL: &destination)
+            return destination?.path
+        }
     }
 }
 
@@ -42,6 +54,8 @@ struct Cleanup {
                 developerApproved = Set(scanned.filter { $0.kind == .generated }.map(\.path))
             } catch is CancellationError { return Outcome(stopped:true) }
         }
+        // Store can reuse its mover across plans. Each plan gets its own receipt group.
+        let operation: TrashMoving = trash is MacTrash ? MacTrash() : trash
         var result = Outcome()
         for (i, item) in plan.items.enumerated() {
             if cancelled() { result.stopped = true; break }
@@ -49,7 +63,7 @@ struct Cleanup {
                 if item.kind == .generated && (!developerApproved.contains(item.path) || Guardrails.developerBusy()) {
                     throw SweepError("Project may be active. Quit Xcode, stop all builds and scan again.")
                 }
-                try autoreleasepool { try moveIfUnchanged(item, device: device) }
+                try autoreleasepool { try moveIfUnchanged(item, device: device, trash: operation) }
                 result.moved.append(item)
             } catch is CancellationError {
                 result.stopped = true
@@ -62,7 +76,7 @@ struct Cleanup {
         return result
     }
 
-    private func moveIfUnchanged(_ item: Entry, device: dev_t) throws {
+    private func moveIfUnchanged(_ item: Entry, device: dev_t, trash: TrashMoving) throws {
         let path = item.path
         let changed = SweepError("This file changed or is protected. Scan again before moving it.")
         let matched = item.kind == .similar || item.kind == .duplicate

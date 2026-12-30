@@ -18,6 +18,9 @@ struct HomeStart: View {
             HStack(spacing: 16) {
                 Text("Smart Care").font(.system(size: 20, weight: .semibold))
                 Spacer()
+                Button { store.showTool(.assistant) } label: {
+                    Label("Make Room", systemImage: "wand.and.stars")
+                }.buttonStyle(.plain).foregroundStyle(.mint).help("Set a goal in Cleanup Assistant")
                 PlanShortcut()
                     .foregroundStyle(Color(hex: 0xA1F2DD)).font(.callout.weight(.medium))
                 Button { store.openSettings(.scans) } label: {

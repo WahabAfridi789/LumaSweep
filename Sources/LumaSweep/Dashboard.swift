@@ -21,6 +21,9 @@ struct Dashboard: View {
                         Label("Partial scan", systemImage: "exclamationmark.triangle.fill")
                     }.foregroundStyle(.yellow)
                 }
+                Button { store.showTool(.assistant) } label: {
+                    Label("Make Room", systemImage: "wand.and.stars")
+                }.buttonStyle(.plain).foregroundStyle(.mint).help("Set a goal in Cleanup Assistant")
                 PlanShortcut()
                 Button { comparing.toggle() } label: { Label("Compare scans", systemImage: "chart.xyaxis.line") }
                     .popover(isPresented: $comparing, arrowEdge: .bottom) {

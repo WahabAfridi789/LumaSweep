@@ -6,8 +6,10 @@ struct AppFootprint {
         let name: String
         let path: String
         let size: Int64?
+        var candidates: [Entry] = []
         var id: String { path }
     }
+    var candidates: [Entry] { related.flatMap(\.candidates) }
     let path: String
     let identifier: String
     let size: Int64
@@ -17,12 +19,25 @@ struct AppFootprint {
     fileprivate let signature: Int
     var name: String { (path as NSString).lastPathComponent }
 
-    static let example = Self(path: "/Applications/Orbit Studio.app", identifier: "studio.orbit.editor",
-        size: 1_780_000_000, related: [
-            Related(name: "Application Support", path: "~/Library/Application Support/studio.orbit.editor", size: 481_000_000),
-            Related(name: "Caches", path: "~/Library/Caches/studio.orbit.editor", size: 312_000_000),
-            Related(name: "Preferences", path: "~/Library/Preferences/studio.orbit.editor.plist", size: 12_000)
-        ], locked: nil, stamp: nil, signature: 0)
+    static let example: Self = {
+        let cache = "~/Library/Caches/studio.orbit.editor"
+        func preview(_ name: String, bytes: Int64) -> Entry {
+            var metadata = stat()
+            metadata.st_size = bytes
+            metadata.st_blocks = bytes / 512
+            metadata.st_mtimespec.tv_sec = Int(Date().timeIntervalSince1970) - 18 * 86400
+            return Entry(path: cache + "/" + name, kind: .cache, reason: "", stamp: Fingerprint(metadata), parent: 0)
+        }
+        return Self(path: "/Applications/Orbit Studio.app", identifier: "studio.orbit.editor",
+            size: 1_780_000_000, related: [
+                Related(name: "Caches", path: cache, size: 312_000_000, candidates: [
+                    preview("Previews.cache", bytes: 84_000_000), preview("Textures.cache", bytes: 128_000_000)
+                ]),
+                Related(name: "Application Support", path: "~/Library/Application Support/studio.orbit.editor", size: 481_000_000),
+                Related(name: "Preferences", path: "~/Library/Preferences/studio.orbit.editor.plist", size: 12_000),
+                Related(name: "Launch Agents", path: "~/Library/LaunchAgents/studio.orbit.editor.plist", size: 4_000)
+            ], locked: nil, stamp: nil, signature: 0)
+    }()
 }
 
 struct AppRemoval {
@@ -34,6 +49,10 @@ struct AppRemoval {
         return NSWorkspace.shared.runningApplications.contains {
             $0.executableURL?.path.hasPrefix(path + "/") == true
         }
+    }
+
+    var registered: (String) -> [String] = { identifier in
+        NSWorkspace.shared.urlsForApplications(withBundleIdentifier: identifier).map(\.path)
     }
 
     func inspect(_ path: String, includeRelated: Bool = true) throws -> AppFootprint {
@@ -78,16 +97,14 @@ struct AppRemoval {
         }
         var walk = Contents(device: device)
         let size = try walk.read(path, entry: stamp)
-        let related = includeRelated ? try relatedFiles(identifier, device: device) : []
-        let blocked = exclusions.contains { key in
-            let p = path.lowercased(), k = key.lowercased()
-            return p == k || p.hasPrefix(k + "/") || k.hasPrefix(p + "/")
-        }
+        let blocked = excluded(path)
         let lock: String?
         if blocked { lock = "This app or an item inside it is excluded." }
         else if walk.protected { lock = "This app contains protected or shared files." }
         else if active(identifier, path) { lock = "Quit the app and its helpers, then review it again." }
         else { lock = nil }
+        let related = includeRelated ? try relatedFiles(identifier, device: device,
+            allowCleanup: lock == nil && unambiguous(identifier, app: path)) : []
         guard try SafeFS.info(root) == stamp, try SafeFS.info(info) == metadata else {
             throw SweepError("The app changed during inspection. Try again.")
         }
@@ -108,28 +125,83 @@ struct AppRemoval {
             throw SweepError("The app changed, started running, or became protected. Review it again.")
         }
         try Task.checkCancellation()
-        try trash.move(URL(fileURLWithPath: app.path, isDirectory: true))
+        try trash.move(URL(fileURLWithPath: app.path, isDirectory: true), estimatedBytes: app.size)
     }
 
-    // Bundle IDs are hints. No support location is ever included in a move.
-    private func relatedFiles(_ identifier: String, device: dev_t) throws -> [AppFootprint.Related] {
-        let locations = [
-            ("Application Support", layout.support + "/" + identifier),
-            ("Caches", layout.caches + "/" + identifier),
-            ("Preferences", layout.preferences + "/" + identifier + ".plist"),
-            ("Logs", layout.logs + "/" + identifier),
-            ("Containers", layout.home + "/Library/Containers/" + identifier)
-        ]
+    /// This is a separate operation, never performed by the app-only move.
+    func removeRelated(_ app: AppFootprint, paths: Set<String>, confirmed: Bool) throws -> Outcome {
+        guard confirmed, app.locked == nil, let previous = app.stamp, !paths.isEmpty else {
+            throw SweepError("Review and confirm the cache or log files first.")
+        }
+        let selected = app.candidates.filter { paths.contains($0.path) }
+        guard selected.count == paths.count, selected.allSatisfy({ !excluded($0.path) }) else {
+            throw SweepError("The selection is excluded or was not part of this review.")
+        }
+        let current = try inspect(app.path, includeRelated: false)
+        guard current.locked == nil, current.identifier == app.identifier, current.stamp == previous,
+              current.signature == app.signature, unambiguous(app.identifier, app: app.path) else {
+            throw SweepError("The app changed or its data may be shared. Review it again.")
+        }
+        let mover = RelatedTrash(engine: self, app: app, selected: selected)
+        return try Cleanup(policy: Policy(layout: layout, criteria: Criteria()), trash: mover)
+            .perform(Plan(items: selected), confirmed: true, personalApproved: false)
+    }
+
+    private struct RelatedTrash: TrashMoving {
+        let engine: AppRemoval
+        let app: AppFootprint
+        let selected: [Entry]
+
+        func move(_ url: URL) throws { try move(url, estimatedBytes: 0) }
+
+        func move(_ url: URL, estimatedBytes: Int64) throws {
+            let fd = try SafeFS.openPath(app.path, directory: true)
+            defer { close(fd) }
+            guard try SafeFS.info(fd) == app.stamp, !engine.active(app.identifier, app.path),
+                  engine.unambiguous(app.identifier, app: app.path) else {
+                throw SweepError("The app started or changed since review.")
+            }
+            // Workspace checks can block. Recheck the file and its parent again
+            // after those calls, immediately before handing the URL to Finder.
+            let parent = try SafeFS.openPath(url.deletingLastPathComponent().path, directory: true)
+            defer { close(parent) }
+            guard let item = selected.first(where: { $0.path == url.path }),
+                  try SafeFS.info(parent).inode == item.parent,
+                  try SafeFS.child(item.name, in: parent) == item.stamp else {
+                throw SweepError("The file changed during verification.")
+            }
+            try Task.checkCancellation()
+            try engine.trash.move(url, estimatedBytes: estimatedBytes)
+        }
+    }
+
+    private func relatedFiles(_ identifier: String, device: dev_t, allowCleanup: Bool) throws -> [AppFootprint.Related] {
+        let policy = Policy(layout: layout, criteria: Criteria())
         var result: [AppFootprint.Related] = []
-        for (name, path) in locations {
+        for location in locations {
+            let name = location.name
+            let path = location.root + "/" + identifier + (location.plist ? ".plist" : "")
             try Task.checkCancellation()
             do {
                 let fd = try SafeFS.openPath(path, directory: false)
                 defer { close(fd) }
                 let entry = try SafeFS.info(fd)
+                guard entry.device == device, entry.uid == getuid(), !entry.restricted,
+                      location.plist ? entry.regular && entry.links == 1 : entry.directory else {
+                    throw SweepError("Protected location.")
+                }
                 var walk = Contents(device: device)
+                // On case-insensitive volumes a successful open alone does
+                // not establish an exact bundle identifier match.
+                var actual = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+                if location.disposable && allowCleanup && fcntl(fd, F_GETPATH, &actual) == 0 &&
+                    (String(cString: actual) as NSString).lastPathComponent == identifier {
+                    walk.collect = { file, stamp, parent in
+                        candidate(path: file, stamp: stamp, parent: parent, policy: policy)
+                    }
+                }
                 let size = try walk.read(path, entry: entry)
-                result.append(.init(name: name, path: path, size: size))
+                result.append(.init(name: name, path: path, size: size, candidates: walk.candidates))
             } catch let error as POSIXError where error.code == .ENOENT {
                 continue
             } catch is CancellationError { throw CancellationError() }
@@ -145,6 +217,8 @@ struct AppRemoval {
         var counted = Set<ino_t>()
         var protected = false
         var signature = Hasher()
+        var collect: ((String, Fingerprint, ino_t) -> Entry?)?
+        var candidates = [Entry]()
 
         mutating func read(_ path: String, entry: Fingerprint, depth: Int = 0) throws -> Int64 {
             try Task.checkCancellation()
@@ -163,7 +237,7 @@ struct AppRemoval {
             }
             guard entry.directory else {
                 if !entry.regular && entry.mode & S_IFMT != S_IFLNK { protected = true }
-                return counted.insert(entry.inode).inserted ? entry.allocated : 0
+                return entry.links == 1 || counted.insert(entry.inode).inserted ? entry.allocated : 0
             }
             let fd = try SafeFS.openPath(path, directory: true)
             guard let stream = fdopendir(fd) else {
@@ -173,6 +247,15 @@ struct AppRemoval {
             }
             defer { closedir(stream) }
             guard try SafeFS.info(fd) == entry else { throw SweepError("The folder changed during inspection.") }
+            let previous = collect
+            defer { collect = previous }
+            if collect != nil {
+                let eligible = autoreleasepool {
+                    SafeFS.allowedDirectory(entry, device: device) &&
+                        (try? Guardrails.project(fd)) == false && (try? SafeFS.ordinary(path, directory: true)) == true
+                }
+                if !eligible { collect = nil }
+            }
             var size: Int64 = 0
             while true {
                 errno = 0
@@ -185,7 +268,14 @@ struct AppRemoval {
                 guard let name = withUnsafeBytes(of: &child.d_name, { String(bytes: $0.prefix(length), encoding: .utf8) })
                 else { throw SweepError("The folder contains an unreadable name.") }
                 if name == "." || name == ".." { continue }
-                size += try read(path + "/" + name, entry: SafeFS.child(name, in: fd), depth: depth + 1)
+                let childPath = SafeFS.childPath(name, in: path)
+                let stamp = try SafeFS.child(name, in: fd)
+                if candidates.count < 100, stamp.regular, let collect,
+                   let item = autoreleasepool(invoking: { collect(childPath, stamp, entry.inode) }),
+                   (try? SafeFS.ordinary(childPath, directory: false)) == true {
+                    candidates.append(item)
+                }
+                size += try read(childPath, entry: stamp, depth: depth + 1)
             }
             return size
         }

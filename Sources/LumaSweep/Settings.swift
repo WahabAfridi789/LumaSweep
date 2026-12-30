@@ -18,7 +18,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
 
     private var keywords: String {
         switch self {
-        case .general: return "open login startup launch menu bar battery network timeline alerts motion animate animations transitions sounds effects audio volume mute clicks navigation"
+        case .general: return "open login startup launch menu bar battery network guardian timeline alerts software updates release check automatic history undo motion animate animations transitions sounds effects audio volume mute clicks navigation"
         case .scans: return "quick deep depth wider space lens layout bubbles treemap coverage inventory cache remember defaults scans options"
         case .files: return "personal folders downloads duplicates photos similar images files comparison compare larger older size age days unmodified thresholds minimum"
         case .performance: return "cpu ram memory growth change usage sort order sample sampling update intervals refresh rate seconds activity monitor"

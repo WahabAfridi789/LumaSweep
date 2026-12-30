@@ -1,47 +1,67 @@
 import SwiftUI
 
 enum MacTool: String, CaseIterable, Identifiable {
+    case assistant = "Cleanup Assistant"
+    case downloads = "Downloads Organizer"
     case developer = "Developer Cleanup"
     case timeline = "Storage Timeline"
     case archive = "Smart Archive"
     case removal = "App Uninstaller"
+    case recovery = "Cleanup History"
+    case updates = "Software Updates"
     case health = "Mac Health"
 
     var id: Self { self }
     var title: String { rawValue }
     var short: String {
         switch self {
+        case .assistant: return "Assistant"
+        case .downloads: return "Downloads"
         case .developer: return "Developer"
         case .timeline: return "Timeline"
         case .archive: return "Archive"
         case .removal: return "Uninstall"
+        case .recovery: return "History"
+        case .updates: return "Updates"
         case .health: return "Mac Health"
         }
     }
     var key: KeyEquivalent {
         switch self {
+        case .assistant: return "m"
+        case .downloads: return "o"
         case .developer: return "d"
         case .timeline: return "t"
         case .archive: return "a"
         case .removal: return "u"
+        case .recovery: return "y"
+        case .updates: return "i"
         case .health: return "h"
         }
     }
     var symbol: String {
         switch self {
+        case .assistant: return "wand.and.stars"
+        case .downloads: return "arrow.down.circle"
         case .developer: return "chevron.left.forwardslash.chevron.right"
         case .timeline: return "chart.xyaxis.line"
         case .archive: return "externaldrive.fill"
         case .removal: return "trash.square"
+        case .recovery: return "clock.arrow.circlepath"
+        case .updates: return "arrow.down.app"
         case .health: return "heart.text.square.fill"
         }
     }
     var background: Page {
         switch self {
+        case .assistant: return .home
+        case .downloads: return .files
         case .developer: return .home
         case .timeline: return .space
         case .archive: return .files
         case .removal: return .apps
+        case .recovery: return .home
+        case .updates: return .home
         case .health: return .home
         }
     }
@@ -61,9 +81,12 @@ struct ToolWorkspace: View {
                     ForEach(MacTool.allCases) { item in
                         let current = item == tool
                         Button { store.showTool(item) } label: {
-                            Label(item.short, systemImage: item.symbol)
-                                .font(.system(size: 13, weight: .semibold))
-                                .lineLimit(1).padding(.horizontal, 15).frame(height: 34)
+                            HStack(spacing: 5) {
+                                if current { Image(systemName: item.symbol) }
+                                Text(item.short)
+                            }
+                                .font(.system(size: 12, weight: .semibold))
+                                .lineLimit(1).padding(.horizontal, 9).frame(height: 34)
                                 .background(.white.opacity(current ? 0.17 : 0), in: Capsule())
                                 .foregroundStyle(.white.opacity(current ? 1 : 0.78))
                                 .contentShape(Capsule())
@@ -78,10 +101,14 @@ struct ToolWorkspace: View {
             }.buttonStyle(.plain).disabled(store.toolBusy)
             Group {
                 switch tool {
+                case .assistant: CleanupAssistantView()
+                case .downloads: DownloadsOrganizerView(sample: store.galleryPreview)
                 case .developer: DeveloperCleanupView(sample: store.galleryPreview)
                 case .timeline: StorageTimelineView(timeline: store.timeline, sample: store.galleryPreview)
                 case .removal: AppRemovalView(sample: store.galleryPreview)
                 case .archive: SmartArchiveView(sample: store.galleryPreview)
+                case .recovery: CleanupHistoryView(sample: store.galleryPreview)
+                case .updates: SoftwareUpdatesView(center: store.updates, sample: store.galleryPreview)
                 case .health: MacHealthView()
                 }
             }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

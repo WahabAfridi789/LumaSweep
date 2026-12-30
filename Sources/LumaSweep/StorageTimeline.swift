@@ -25,11 +25,11 @@ struct TimelineFolder: Codable, Identifiable, Equatable {
 
     /// Descriptor-relative traversal. Fail the whole reading on unavailable subtrees,
     /// so losing access never looks like a successful cleanup or subsequent growth.
-    func measure(layout: HomeLayout = .current, limit: Int = 100_000) throws -> Int64 {
+    func measure(layout: HomeLayout = .current, limit: Int = 100_000,
+                 deadline: ContinuousClock.Instant = .now + .seconds(8)) throws -> Int64 {
         try Task.checkCancellation()
         let current = try Self.validate(path, layout: layout)
         guard current.device == device, current.inode == inode else { throw SweepError("Folder replaced.") }
-        let deadline = ContinuousClock.now + .seconds(8)
         var remaining = limit
         var seen = Set<ino_t>()
         var total: Int64 = 0
@@ -80,6 +80,7 @@ struct TimelinePoint: Codable, Identifiable {
     let date: Date
     let free: Int64
     var sizes: [UUID: Int64]
+    var sources: [String: GuardianSource.Reading]?
     var id: Date { date }
 }
 
@@ -89,6 +90,7 @@ struct TimelineHistory: Codable {
     var points: [TimelinePoint] = []
     var alerts = false
     var lastAlert: Date?
+    var guardian: Bool?
 
     mutating func prune(now: Date) {
         if ![1, 7, 30].contains(retention) { retention = 30 }
@@ -107,6 +109,9 @@ struct TimelineHistory: Codable {
     var alert: String? {
         guard let latest = points.last else { return nil }
         if latest.free < 10_000_000_000 { return "Less than 10 GB free on your Mac." }
+        if let leader = sourceTrends.first, leader.unusual {
+            return "A monitored source grew by at least 2 GB in 24 hours. Review Storage Guardian."
+        }
         guard let prior = points.dropLast().last else { return nil }
         for (id, size) in latest.sizes {
             if let old = prior.sizes[id], size - old >= 2_000_000_000 {
@@ -216,6 +221,18 @@ final class StorageTimeline: ObservableObject {
         message = nil
     }
 
+    func setGuardian(_ on: Bool) {
+        guard var data = history, (data.guardian == true) != on else { return }
+        cancel()
+        data.guardian = on
+        if !on {
+            for index in data.points.indices { data.points[index].sources = nil }
+        }
+        history = data
+        persist()
+        if on { refresh() }
+    }
+
     func setRetention(_ days: Int) {
         guard [1,7,30].contains(days) else { return }
         history?.retention = days
@@ -243,7 +260,7 @@ final class StorageTimeline: ObservableObject {
         message = nil
         let token = UUID()
         generation = token
-        worker = Task.detached(priority: .utility) { [weak self, folders = previous.folders] in
+        worker = Task.detached(priority: .utility) { [weak self, folders = previous.folders, guardian = previous.guardian == true] in
             do {
                 var watched = folders
                 if let path {
@@ -259,7 +276,9 @@ final class StorageTimeline: ObservableObject {
                     sizes[folder.id] = try? folder.measure()
                 }
                 try Task.checkCancellation()
-                let point = TimelinePoint(date: Date(), free: try Disk.read().free, sizes: sizes)
+                let sources = guardian ? try GuardianSource.measure(watched: watched, sizes: sizes) : nil
+                try Task.checkCancellation()
+                let point = TimelinePoint(date: Date(), free: try Disk.read().free, sizes: sizes, sources: sources)
                 await self?.finish(token, folders: watched, point: point)
             } catch {
                 await self?.fail(token, error.localizedDescription)
@@ -319,7 +338,7 @@ final class StorageTimeline: ObservableObject {
         guard canNotify, history?.alerts == true, let body = summaryAlert,
               history?.lastAlert.map({ Date().timeIntervalSince($0) >= 86_400 }) ?? true else { return }
         let content = UNMutableNotificationContent()
-        content.title = "Storage Timeline"
+        content.title = "Storage Guardian"
         content.body = body
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: Self.notification,
             content: content, trigger: nil), withCompletionHandler: nil)

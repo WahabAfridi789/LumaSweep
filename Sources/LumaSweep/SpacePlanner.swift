@@ -53,6 +53,11 @@ struct SpacePlanner: View {
                                  (plan.remainingGap > 0 ? "You’d still need at least \(bytes(plan.remainingGap))." :
                                     "That could cover the gap.") + " Empty Trash to reclaim space, then refresh to verify.")
                 }
+                Button("Make room with Cleanup Assistant") {
+                    let steps = (plan.shortfall - 1) / 10_000_000 + 1
+                    store.assistantTarget = String(format: "%lld.%02lld", steps / 100, steps % 100)
+                    store.showTool(.assistant)
+                }
                 review
             } else {
                 SettingsNote("Only measured free space counts. Moving files to Trash leaves them on disk until you empty it.")
