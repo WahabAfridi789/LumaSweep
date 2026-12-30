@@ -6,11 +6,61 @@
 
 Click the gear or press **Command-comma**. **Command-F** focuses search. Try “RAM”, “volume” or “duplicates”. Select a section to clear the search, or press **Escape** to clear it and **Escape** again to return. A sidebar shortcut goes straight to the chosen page.
 
-- **General** controls login, animations, effects, volume and navigation clicks. Changes to login require confirmation.
+- **General** opens Storage Timeline and controls login, the menu bar monitor, animations, effects, volume and navigation clicks. Changes to login require confirmation.
 - **Scan & map** sets scan depth and Space Lens layout. **Remember scan options** saves depth, comparison preferences and size and age thresholds on this Mac. Switch it off to forget those defaults for the next launch. Select wider mapping and your personal folder separately each session.
 - **My Clutter** lets you choose a folder, adjust file thresholds and turn local comparisons on or off. Changing scan options asks for confirmation when a scan or map would be cleared. Cancel to preserve the results and selection.
 - **Performance** sets a 2, 5 or 10 second update interval and the sort order for running apps. The app remembers the last sort order you use.
 - **Privacy & exclusions** shows how many paths are saved or temporary. Manage these in My Tools. **Clear scan data** releases the current results from memory after confirmation.
+
+## Developer Cleanup
+
+Use **Developer** in the sidebar or **Shift-Command-D**. Choose a local workspace under your home folder, such as `~/dev`. The app finds projects recursively. It never runs an install or build script and never follows links into another project.
+
+1. Stop development servers, builds and package managers. Choose **Scan a Workspace**. A folder modified in the last two minutes stays protected until you rescan.
+2. Filter by project path or technology. Search for `node_modules` or `.next` to narrow the list. **Select All Eligible** adds the currently visible eligible rows. Clear earlier selections first if you only want one subset.
+3. Choose **Review Selection**. It shows the entire plan, including earlier selections hidden by a filter. Read each path and rebuild hint. Check for patches, manually copied assets and files unavailable elsewhere.
+4. Acknowledge that you stopped builds and inspected local edits, then confirm **Move to Trash**. Each folder is checked again. Review the receipt for skipped items. Stopping leaves completed moves in Trash.
+5. Reinstall dependencies with the project's package manager before starting a build. Rebuilding can require network access, a private registry or the original toolchain. To undo, restore from Finder before regenerating a folder of the same name.
+
+| Project | Recognized output |
+| --- | --- |
+| npm, Yarn, pnpm, Bun, React | `node_modules` with a project manifest, local lockfile and installation evidence |
+| Next.js, Nuxt, SvelteKit | `.next`, `.nuxt`, `.svelte-kit` with build evidence |
+| Angular, Vite, Astro, Turbo, Parcel | Recognized caches in `.angular`, `.vite`, `.astro`, `.turbo`, `.parcel-cache` |
+| Python | `__pycache__` with matching source, pytest, mypy and Ruff caches |
+| Rust, Swift | Cargo `target` and eligible SwiftPM `.build` outputs |
+| Java, Kotlin, Android | Recognized Maven `target` and Gradle `build` directories |
+| Dart, Flutter, .NET | Generated `.dart_tool` and `obj` metadata |
+
+Folder names alone cannot identify all generated data. Unverified folders, ambiguous web builds, `dist`, virtual environments, Composer `vendor`, CocoaPods and folders containing protected files may be locked or skipped. A workspace package that inherits a lockfile can stay protected. File checks cannot detect every manual edit or a running process with no recent writes. Do not select modified dependencies, synced workspaces or the only copy of a file.
+
+**Shared Storage** measures accessible default locations for package managers, Xcode, simulators and Docker Desktop. These totals include data you may need. Manage shared state with the owning tool. The app never prunes Docker volumes or removes simulator devices.
+
+## Storage Timeline
+
+Choose **Timeline** from the tool strip or press **Shift-Command-T** and choose **Start Storage Timeline**. Measurements run hourly while LumaSweep runs. **Track Folder** adds up to four local home subfolders. **Measure Now** takes another reading. Select a point on the chart to inspect it. An unavailable reading means an access, time or size limit was reached. It never counts as zero.
+
+Use **Options** to retain 1, 7 or 30 days of local readings, up to 900 measurements. Shortening retention immediately drops older points. Folder paths, identities and totals are stored locally. Forget a folder to remove its readings. **Stop and Clear History** removes saved paths and readings. Clearing Smart Care results has no effect on this history.
+
+Optional notifications are limited to one per day when free space falls below 10 GB or a tracked folder grows by at least 2 GB since the previous reading. They omit folder names. A forecast requires multiple readings over at least 12 hours and a downward trend. A folder marked as refilling shrank and then grew again. Neither the chart nor the forecast identifies which app caused the change.
+
+## Mac Health and the menu bar
+
+Press **Shift-Command-H** to check storage, memory pressure, CPU use and available battery information. Suggestions link to the corresponding inspection tools. A process can be busy without being faulty. Use Performance to confirm a pattern before closing an app.
+
+Enable the **Menu bar monitor** here or in **Settings → General**. Open the speedometer for current readings and shortcuts. Network rates use the change in Wi-Fi and Ethernet counters between samples. Missing readings, newly connected interfaces and counter resets can display a dash. Readings are estimates. One busy core can account for 100% in an individual app.
+
+## Smart Archive
+
+Press **Shift-Command-A** and choose one ordinary local file, or use a suggestion after a My Clutter scan. Choose a folder on a local external drive with a volume identifier. The app stages the copy, checks its contents using SHA-256 and refuses to overwrite an existing file. Files with resource forks, cloud placeholders, links, protected locations and executables are outside this workflow.
+
+After a verified copy, you can separately approve moving the original to Trash. The app rechecks both files first. Keep backups and leave the drive connected. Search the local catalogue to restore a verified copy to its original, still-existing parent folder. An existing destination blocks the restore. Forgetting a record removes the saved paths and verification data from LumaSweep without touching either file.
+
+## App Uninstaller
+
+Press **Shift-Command-U** and select a standalone third-party app directly inside Applications or your home Applications folder. Inspect its size and possible matches for its exact bundle ID. Save your work and quit it first. Only eligible app bundles owned by your account can move to Trash. Shared installs, system apps and all associated files outside the app stay protected. An app with its own uninstaller may require that tool to remove system components.
+
+After a successful tool move or restore, rescan to refresh Smart Care and Space Lens results. Saved exclusions and the Timeline remain in place.
 
 ## Plan space for a project
 
@@ -26,12 +76,18 @@ LumaSweep never empties Trash. Review its contents yourself before emptying it. 
 2. Use **My Clutter → Choose Folder** to include a local folder such as Downloads. You can pick size and inactivity thresholds before the scan. Personal comparisons read contents locally. The default comparison threshold is strictly over 100 decimal KB. Use 0 bytes to include smaller nonempty files or disable comparisons for metadata-only personal discovery.
 3. Start a general scan from Smart Care. Turn on the wider map only if you want extra local metadata coverage. It can take several minutes and prompt for folder access. It requires deep scanning. The default map uses folders already inspected.
 4. Click **Scan** or press Command-R. The general scan is shared across modules. A folder chosen in Space Lens has its own read-only scan. **Stop** preserves previous results when canceling a rescan. A successful general scan clears selection. **Start Over** confirms before clearing results. Changing scope or thresholds also clears the prior scan and selection.
-5. Choose a result tile or use Command-1 through Command-8 in sidebar order. Hover over a cleanup row on the dashboard to see its share. Click to inspect the files. **Cleanup → System Junk** shows cache and log categories. Use the folder menu to narrow routine matches or search paths. **Xcode Junk** separates protected totals from eligible artifacts. **Applications** checks preferences and possibly orphaned support data. **Performance** opens memory and CPU readings. Select **Login Items** for startup controls.
+5. Choose a result tile or use Command-1 through Command-8 for the original eight sections. Hover over a cleanup row on the dashboard to see its share. Click to inspect the files. **Cleanup → System Junk** shows cache and log categories. Use the folder menu to narrow routine matches or search paths. **Xcode Junk** separates protected totals from eligible artifacts. **Applications** checks preferences and possibly orphaned support data. **Performance** opens memory and CPU readings. Select **Login Items** for startup controls.
 6. In **My Clutter → Large & Old Files**, use **All matches** to filter by filename extension. Use Command-F to search and Escape to clear the field. Age means last modified. For comparisons, open **Duplicates** or **Similar Images**, select a group and click individual thumbnails. Use Finder to inspect originals. The first reference in each group stays locked. A duplicate group is verified by file data. A visual group is a suggestion and can be wrong. All personal files require individual selection.
 7. Open **Space Lens** to explore the indexed locations. Hover connects rows with bubbles or tiles. Choose **Treemap** to divide the current page in proportion to measured bytes. Zero-byte, unavailable and previously counted entries stay in the list. Both layouts use the full folder as the percentage denominator when available. Click a folder to descend, use the arrows to retrace steps and the house to return to the roots. Search filters the current level. The list and bubble view show the same 14 entries per page, largest first. More and Previous page through the rest. Right-click for actions. Back and Forward (Command-[ and Command-]) restore your page and search. The ellipsis menu jumps to an enclosing folder. Bubble area tracks size with a minimum click target for tiny entries. Full maps are sorted by allocation. The cleanup overview shows logical sizes only. Only existing cleanup candidates on the general scan map can be checked. The separate folder map has no cleanup actions.
 8. Click a file path to expand it. Use **…** for Finder, copy and exclusions. **My Tools** manages temporary and saved exclusions. **Always Exclude This Path** writes one exact path to local preferences. It also applies to a future file at that path. It does not exclude a folder recursively or grant access. **Session only** removes the saved setting. **Allow** restores a result without selecting it. Maps and comparisons can still read excluded files. An excluded reference can appear as locked context without a thumbnail. **My Activity** shows recent operations and the last cleanup receipt.
 9. Quit affected applications and stop builds. Review the selected paths, all views included, and the estimate under **Review Selection**. Click Cancel to revise it. Confirm the additional checkbox for personal files. Only **Move to Trash** starts a move. You may stop between moves. Already completed moves remain in Trash.
 10. Inspect the receipt for failures. Restore via Finder’s Trash → Put Back where available, or drag items back to their recorded locations. Handle conflicting names carefully. Re-scan after restoring. The app never empties Trash and offers no permanent-delete fallback.
+
+## See which folder grew
+
+Choose **Space Lens** and scan your home or a specific folder before a big download, export or build. When it finishes, choose **Rescan & Compare**. The read-only **What changed?** view compares the direct entries of the mapped root, even if you opened a deeper folder in the map. Search by name or choose **Grew** or **Shrank**. The magnifying glass reveals an existing item in Finder. Choose **Back to Map** to explore it, then **What changed?** to return.
+
+Each new scan replaces the previous baseline. Comparisons are kept in memory and disappear when you clear the map or quit. A rename can look like a missing path and a new one. Partial scans omit new and missing paths. If there are more than 10,000 direct entries, map a smaller folder. Sizes measure allocated bytes and can differ from the change in free disk space.
 
 ## Investigate a slow Mac
 
