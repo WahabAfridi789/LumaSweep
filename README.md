@@ -2,13 +2,26 @@
 
 **Find what filled your Mac, review generated folders across projects and see what changes after cleanup.**
 
-[Download for Apple silicon](https://github.com/WahabAfridi789/LumaSweep/releases/download/v4.0.1/LumaSweep-4.0.1-arm64.dmg) · [ZIP](https://github.com/WahabAfridi789/LumaSweep/releases/download/v4.0.1/LumaSweep-4.0.1-arm64.zip) · [Installation](#install) · [User guide](Docs/Guide.md) · [Release notes](https://github.com/WahabAfridi789/LumaSweep/releases/tag/v4.0.1)
+[Download for Apple silicon](https://github.com/WahabAfridi789/LumaSweep/releases/download/v4.1.0/LumaSweep-4.1.0-arm64.dmg) · [ZIP](https://github.com/WahabAfridi789/LumaSweep/releases/download/v4.1.0/LumaSweep-4.1.0-arm64.zip) · [Installation](#install) · [User guide](Docs/Guide.md) · [Release notes](https://github.com/WahabAfridi789/LumaSweep/releases/tag/v4.1.0)
 
 LumaSweep is a native SwiftUI app for macOS 14 and later. Scans and measurements run on your Mac. No accounts, telemetry, helper service or package installations are required. Storage Timeline and the menu bar monitor are optional. This build is signed locally and has no Apple notarization.
 
-**New in 4.0.1** · Fixes a launch freeze and reduces memory use during large scans. In three local tests with 180,000 paths and 50,000 selectable files per scan, median peak resident memory fell from 282 MB to 176 MB. [How we measured it](#test-and-reproduce-the-gallery) · [Updating from 4.0.0](Docs/Guide.md#updating-from-400)
+**New in 4.1.0** · Set a space goal, organize Downloads, catch unexpected growth, inspect app files, undo eligible moves to Trash and check for signed updates. [Upgrade guide](Docs/Guide.md#installing-updates)
 
 ![Smart Care with free space, scan depth and shortcuts to the new tools](Docs/Images/welcome.jpg)
+
+## Make room for a download
+
+Open **Make Room** in Smart Care. Enter the amount you need, or bring over the shortfall from Space Planner. The assistant counts existing selections, suggests routine files until it reaches the goal and shows the remaining gap. Personal files always need your attention. Actual free space changes after you empty Trash.
+
+![Cleanup Assistant with an estimate and choices for each category](Docs/Images/tool-assistant.jpg)
+
+| Downloads Organizer | Cleanup History |
+| --- | --- |
+| ![Downloads sorted into categories for review](Docs/Images/tool-downloads.jpg) | ![Recent moves and per-file restore eligibility](Docs/Images/tool-recovery.jpg) |
+| Review a top-level file, move it into a category folder, make a verified external copy or send it to Trash. | Review recent moves and restore unchanged files to unoccupied original paths. Use Finder for folders, apps or restricted access. |
+
+**Privacy** · Cleanup History stores recent paths on this Mac. Clear these records separately from scan data. Manual and optional daily update checks contact GitHub without sending scan results or file names.
 
 ## Clean development projects in one pass
 
@@ -25,16 +38,16 @@ LumaSweep checks project markers, generated contents, recent changes and exclusi
 | Storage Timeline | Mac Health |
 | --- | --- |
 | ![Storage Timeline with a chart of free space and tracked folders](Docs/Images/tool-timeline.jpg) | ![Mac Health showing live CPU, memory pressure, battery and suggested actions](Docs/Images/tool-health.jpg) |
-| Track up to four folders, see what refilled, opt into alerts and choose how long history stays on this Mac. | Check live readings and act on a specific symptom. Enable the menu bar speedometer here or in General settings. |
+| Turn on Storage Guardian to catch growth in Downloads and four common caches or build locations. Add up to four custom folders and opt into alerts. | Check live readings and act on a specific symptom. Enable the menu bar speedometer here or in General settings. |
 
 ## Archive a file or inspect an app
 
 | Smart Archive | App Uninstaller |
 | --- | --- |
 | ![Smart Archive with a searchable index of verified external copies](Docs/Images/tool-archive.jpg) | ![App Uninstaller distinguishing an app from related protected files](Docs/Images/tool-removal.jpg) |
-| Copy one file to a local external drive, verify it and restore it later without overwriting a destination. Moving the original to Trash requires separate approval. | Inspect a third-party app and possible related data. Only eligible, account-owned app bundles can move to Trash. Related support data stays in place. |
+| Copy one file to a local external drive, verify it and restore it later without overwriting a destination. Moving the original to Trash requires separate approval. | Inspect leftovers and review old cache or log files separately before moving an eligible app bundle to Trash. Support files and preferences stay protected. |
 
-Use the **Go** menu to reach each tool directly. For keyboard shortcuts, press **Shift-Command** with **D** for Developer, **T** for Timeline, **A** for Archive, **U** for Uninstall or **H** for Mac Health.
+Use the **Go** menu to reach each tool directly. For keyboard shortcuts, press **Shift-Command** with **M** for Assistant, **O** for Downloads, **Y** for History, **I** for Updates, **D** for Developer, **T** for Timeline, **A** for Archive, **U** for Uninstall or **H** for Mac Health.
 
 ## Will this download fit?
 
@@ -133,6 +146,10 @@ Read the [user guide](Docs/Guide.md) for permissions, scan limits, protected loc
 3. Open LumaSweep from Applications. This build uses a local ad-hoc signature and hardened runtime. It has no Developer ID signature or Apple notarization.
 4. If macOS cannot verify the developer and you have verified and trust this download, follow [Apple’s first-launch instructions](https://support.apple.com/en-us/102445). After attempting to open it, go to **System Settings → Privacy & Security → Open Anyway** if available, then confirm. Keep Gatekeeper enabled. Stop if macOS reports malware, damage or tampering.
 
+For later releases, choose **LumaSweep → Check for Updates…**. Read the release notes and choose when to download. The app verifies the DMG using its embedded release key before opening it. Complete the same drag-to-Applications steps. Automatic checks are optional.
+
+![Software Updates with daily checks and release notes](Docs/Images/tool-updates.jpg)
+
 ## Build from source
 
 Use macOS 14 or later, Xcode 15 or newer with the macOS 14 SDK or later, and Swift 5.9 or newer. Open Xcode once to complete setup. Build as your regular user.
@@ -163,7 +180,7 @@ The build script draws the app icon from Swift source, packages the app and sign
 | Change control | [Policy](Sources/LumaSweep/Policy.swift) defines eligibility. [Cleanup](Sources/LumaSweep/Cleanup.swift) validates the confirmed plan and uses an injectable Trash service. |
 | Responsiveness | [Store](Sources/LumaSweep/Store.swift) coordinates cancellation and results. Search and scanning run away from the UI. Hover reuses packed geometry and updates only the affected highlights and details. |
 
-Dependencies are Apple frameworks and system libraries, including SwiftUI, AppKit, Foundation, Darwin, CoreGraphics, CryptoKit, ImageIO and ServiceManagement. Tests use XCTest. There are no third-party packages or API keys.
+Dependencies are Apple frameworks and system libraries, including SQLite, SwiftUI, AppKit, Foundation, Darwin, CoreGraphics, CryptoKit, ImageIO and ServiceManagement. Tests use XCTest. There are no third-party packages or API keys.
 
 ## Test and reproduce the gallery
 
@@ -176,5 +193,7 @@ LUMA_GALLERY_DIR="$PWD/.build/gallery" xcrun swift test -c release --filter Gall
 ~~~
 
 Run the memory check in its own test process. It builds three successive reports with 180,000 paths and 50,000 selectable files each, keeps the previous report available until replacement, and then clears the results. Compare live allocations (`liveHeap`), process memory (`footprint`) and peak resident memory (`peakRSS`) in bytes between builds on the same Mac. Peak memory covers the entire test process and never decreases during a run.
+
+In three isolated runs per version on the same Mac, the median test-process peak was 176.1 MB on 4.0.1 and 175.9 MB with the six new tools. The latter retained about 1.1 MB of live heap after clearing results. These figures describe the synthetic workload. Interactive memory use varies with the open view and files.
 
 The UI benchmark measures hosted SwiftUI layout and display work. It does not measure GPU frame delivery. When reporting a bug, include your macOS version, architecture and reproduction steps. Redact private paths and screenshots.
