@@ -44,9 +44,72 @@ private struct MonitorShape: Shape {
     }
 }
 
+private struct WiperBlade: View {
+    var body: some View {
+        ZStack(alignment:.leading) {
+            Capsule().fill(.linearGradient(colors:[.white,Color(hex:0xd4b9f5),Color(hex:0x9169b7)],startPoint:.top,endPoint:.bottom)).frame(width:118,height:12)
+            Capsule().fill(.linearGradient(colors:[.white,Color(hex:0xc5adf5)],startPoint:.leading,endPoint:.trailing))
+                .frame(width:13,height:123).rotationEffect(.degrees(-43)).offset(x:104,y:12)
+            ForEach([0,105],id:\.self) { x in
+                Circle().fill(.linearGradient(colors:[.white,Color(hex:0xab89d8)],startPoint:.top,endPoint:.bottom))
+                    .overlay(Circle().stroke(.purple.opacity(0.25),lineWidth:2)).frame(width:14,height:14).offset(x:CGFloat(x))
+            }
+        }.frame(width:124,height:124)
+            .shadow(color:.black.opacity(0.29),radius:2,y:6)
+    }
+}
+
+// Render the same artwork once per display scale. Core Animation rotates the
+// cached blade without asking SwiftUI to redraw the scan screen every frame.
+private struct SweepingBlade: NSViewRepresentable {
+    @Environment(\.displayScale) private var scale
+
+    final class Host: NSView {
+        let blade = CALayer()
+        override func layout() {
+            super.layout()
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            blade.position = CGPoint(x:bounds.midX, y:bounds.midY + 111)
+            CATransaction.commit()
+        }
+    }
+
+    func makeNSView(context: Context) -> Host {
+        let host = Host()
+        host.wantsLayer = true
+        let blade = host.blade
+        blade.bounds = CGRect(x:0, y:0, width:252, height:252)
+        blade.anchorPoint = CGPoint(x:64.0/252.0, y:0.5)
+        host.layer?.addSublayer(blade)
+        let motion = CABasicAnimation(keyPath:"transform.rotation.z")
+        // AppKit's unflipped coordinate system has positive y upwards.
+        motion.fromValue = -22 * Double.pi / 180
+        motion.toValue = -142 * Double.pi / 180
+        motion.duration = 1.35
+        motion.timingFunction = CAMediaTimingFunction(name:.easeInEaseOut)
+        motion.autoreverses = true
+        motion.repeatCount = .infinity
+        blade.add(motion, forKey:"sweep")
+        return host
+    }
+
+    func updateNSView(_ host: Host, context: Context) {
+        let blade = host.blade
+        guard blade.contents == nil || blade.contentsScale != scale else { return }
+        let renderer = ImageRenderer(content: WiperBlade().padding(64))
+        renderer.scale = scale
+        blade.contentsScale = scale
+        blade.contents = renderer.cgImage
+    }
+
+    static func dismantleNSView(_ host: Host, coordinator: ()) {
+        host.blade.removeAnimation(forKey:"sweep")
+    }
+}
+
 struct WiperDisplay: View {
     var scanning: Bool
-    @State private var sweep = false
     var body: some View {
         ZStack {
             Ellipse().fill(.black.opacity(0.39)).frame(width:252,height:10).blur(radius:5).offset(y:114)
@@ -69,21 +132,14 @@ struct WiperDisplay: View {
                     .overlay(MonitorShape().stroke(.white.opacity(0.3),lineWidth:1.3))
             }.frame(width:301,height:150).offset(y:-32)
                 .shadow(color:.black.opacity(0.26),radius:9,y:11)
-            ZStack(alignment:.leading) {
-                Capsule().fill(.linearGradient(colors:[.white,Color(hex:0xd4b9f5),Color(hex:0x9169b7)],startPoint:.top,endPoint:.bottom)).frame(width:118,height:12)
-                Capsule().fill(.linearGradient(colors:[.white,Color(hex:0xc5adf5)],startPoint:.leading,endPoint:.trailing))
-                    .frame(width:13,height:123).rotationEffect(.degrees(-43)).offset(x:104,y:12)
-                ForEach([0,105],id:\.self) { x in
-                    Circle().fill(.linearGradient(colors:[.white,Color(hex:0xab89d8)],startPoint:.top,endPoint:.bottom))
-                        .overlay(Circle().stroke(.purple.opacity(0.25),lineWidth:2)).frame(width:14,height:14).offset(x:CGFloat(x))
-                }
-            }.frame(width:124,height:124)
-                .shadow(color:.black.opacity(0.29),radius:2,y:6)
-                .padding(64).drawingGroup().padding(-64)
-                .rotationEffect(.degrees(sweep ? 142 : 22),anchor:.leading)
-                .offset(x:62,y:-111)
+            if scanning {
+                SweepingBlade().frame(width:347,height:275)
+            } else {
+                WiperBlade().padding(64).drawingGroup().padding(-64)
+                    .rotationEffect(.degrees(22),anchor:.leading)
+                    .offset(x:62,y:-111)
+            }
         }.frame(width:347,height:275)
-            .onAppear { if scanning { withAnimation(.easeInOut(duration:1.35).repeatForever(autoreverses:true)) { sweep = true } } }
             .accessibilityHidden(true)
     }
 }

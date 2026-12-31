@@ -52,6 +52,7 @@ struct StorageTimelineView: View {
                 HStack(spacing: 12) {
                     Text("Storage Timeline").font(.title.bold())
                     Spacer()
+                    Button("Investigate") { store.showTool(.detective) }.help("Open Space Detective")
                     Button(timeline.measuring ? "Stop Reading" : "Measure Now") {
                         if timeline.measuring { timeline.cancel() } else { timeline.refresh() }
                     }

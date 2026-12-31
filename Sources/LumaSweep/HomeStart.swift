@@ -18,6 +18,9 @@ struct HomeStart: View {
             HStack(spacing: 16) {
                 Text("Smart Care").font(.system(size: 20, weight: .semibold))
                 Spacer()
+                Button { store.showTool(.detective) } label: {
+                    Label("Space Detective", systemImage: MacTool.detective.symbol)
+                }.buttonStyle(.plain).foregroundStyle(.cyan).help("Find out where your space went")
                 Button { store.showTool(.assistant) } label: {
                     Label("Make Room", systemImage: "wand.and.stars")
                 }.buttonStyle(.plain).foregroundStyle(.mint).help("Set a goal in Cleanup Assistant")

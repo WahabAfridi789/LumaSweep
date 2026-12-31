@@ -252,7 +252,13 @@ struct SpaceLens: View {
                     }.frame(maxWidth:.infinity,alignment:.leading).frame(height:98,alignment:.leading)
                     if store.mappingFolder {
                         HStack {
-                            Label("Read-only folder map", systemImage: "lock.fill").foregroundStyle(.secondary)
+                            if store.detective != nil {
+                                Button { store.showTool(.detective) } label: {
+                                    Label("Space Detective", systemImage: MacTool.detective.symbol)
+                                }.buttonStyle(.plain).foregroundStyle(.cyan)
+                            } else {
+                                Label("Read-only folder map", systemImage: "lock.fill").foregroundStyle(.secondary)
+                            }
                             Spacer()
                             Button {
                                 clear()
@@ -262,7 +268,7 @@ struct SpaceLens: View {
                                 Label(store.folderChanges == nil ? "Rescan & Compare" : "What changed?",
                                       systemImage: "chart.bar.xaxis")
                             }
-                            .help("Compare the immediate contents of the mapped root with the previous scan.")
+                            .help("Compare storage changes across the mapped folder.")
                             .controlSize(.large)
                         }
                     } else {
@@ -276,6 +282,12 @@ struct SpaceLens: View {
                 }.padding(5)
             }
         }.foregroundStyle(.white).padding(.trailing,14).padding(.vertical,17)
+            .onAppear {
+                if let destination = store.lensDestination {
+                    store.lensDestination = nil
+                    enter(destination)
+                }
+            }
             .onDisappear { hover.set(nil) }
     }
 

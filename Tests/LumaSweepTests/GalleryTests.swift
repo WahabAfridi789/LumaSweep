@@ -22,6 +22,16 @@ final class GalleryTests: XCTestCase {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         _ = NSApplication.shared
         let store = Store(layout: layout, loginHooks: LoginHooks(status: { .notRegistered }, change: { _ in XCTFail() }))
+        if ProcessInfo.processInfo.environment["LUMA_DETECTIVE_ONLY"] == "1" {
+            store.galleryPreview = true
+            store.animations = false
+            store.disk = Disk(total: 500_000_000_000, free: 148_000_000_000)
+            try await capture("welcome", store: store, in: directory)
+            store.showTool(.detective)
+            try await capture("intro", store: store, in: directory)
+            try await detectiveGallery(store: store, directory: directory)
+            return
+        }
         let previousLayout = UserDefaults.standard.object(forKey: "lensLayout")
         defer {
             UserDefaults.standard.set(previousLayout, forKey: "lensLayout")
@@ -86,10 +96,33 @@ final class GalleryTests: XCTestCase {
 
         store.galleryPreview = true
         store.performance.history = samplePerformance()
-        for tool in MacTool.allCases {
+        try await detectiveGallery(store: store, directory: directory)
+        for tool in MacTool.allCases where tool != .detective {
             store.showTool(tool)
             try await capture("tool-" + String(describing: tool), store: store, in: directory)
         }
+    }
+
+    @MainActor private func detectiveGallery(store: Store, directory: URL) async throws {
+        let before = try sampleMap(growth: -1800, detective: true)
+        let after = try sampleMap(detective: true)
+        let changes = try FolderChanges.compare(before.report, after.report, root: layout.home, includeDeep: true)
+        func analysis(_ catalog: Catalog, free: Int64) throws -> SpaceDetective {
+            let report = try XCTUnwrap(SpaceDetective.analyze(catalog.report, home: layout.home, free: free))
+            var sizes: [String: Int64] = [:]
+            for item in report.findings {
+                if let source = item.source { sizes[source.rawValue] = item.node.size }
+            }
+            let reading = DetectiveReading(date: report.date, device: 1, inode: 1, free: free, sizes: sizes)
+            return SpaceDetective(date: report.date, findings: report.findings, reading: reading,
+                                  partial: false, measured: report.measured, locations: report.locations)
+        }
+        store.showFolderMap(layout.home, catalog: before, detective: try analysis(before, free: 150_100_000_000))
+        store.showFolderMap(layout.home, catalog: after, changes: changes, detective: try analysis(after, free: 148_000_000_000))
+        store.showTool(.detective)
+        try await capture("tool-detective", store: store, in: directory)
+        store.inspectInLens(changes: true)
+        try await capture("nested-changes", store: store, in: directory)
     }
 
     private func samplePerformance() -> PerformanceHistory {
@@ -182,9 +215,9 @@ final class GalleryTests: XCTestCase {
         return report
     }
 
-    private func sampleMap(growth: Int64 = 0) throws -> Catalog {
+    private func sampleMap(growth: Int64 = 0, detective: Bool = false) throws -> Catalog {
         let folders: [(String, Int64)] = [
-            ("Documents", 48_240), ("Library", 35_160), ("Pictures", 19_860), ("Downloads", 10_450),
+            ("Documents", detective ? 18_240 : 48_240), ("Library", 35_160), ("Pictures", 19_860), ("Downloads", 10_450),
             ("Movies", 8_400), ("Music", 6_750), ("Projects", 5_300), ("Desktop", 3_170),
             ("Applications", 2_381), (".cache", 942), ("Fonts", 760), ("Books", 633),
             ("Public", 518), ("Artwork", 325)
@@ -196,13 +229,31 @@ final class GalleryTests: XCTestCase {
         for (name, mb) in folders {
             var folder = try map.makeRecord(name)
             folder.flags = name.hasPrefix(".") ? [.directory, .hidden] : .directory
-            var data = try map.makeRecord("Sample.dat")
+            let filenames = ["Downloads": "Coastline.mov", "Music": "Session mix.wav", "Projects": "Render cache.bin"]
+            var data = try map.makeRecord(detective ? (filenames[name] ?? "Sample.dat") : "Sample.dat")
             data.allocated = (mb + (name == "Downloads" ? growth : name == "Projects" ? growth / 2 : name == "Music" ? -growth / 3 : 0)) * 1_000_000
             data.logical = mb * 1_040_000
             var leaves = [data]
+            if detective && name == "Library" {
+                leaves = try [("Caches", 24100), ("Application Support", 13200), ("Developer", 4400)].map { title, mb in
+                    var item = try map.makeRecord(title)
+                    item.flags = .directory
+                    item.allocated = Int64(mb) * 1_000_000
+                    item.logical = item.allocated
+                    return item
+                }
+            }
+            if detective && name == "Downloads" {
+                for (title, mb) in [("Field recording.wav", 6010), ("Textures.zip", 4750), ("Design library.dmg", 3310)] {
+                    var item = try map.makeRecord(title)
+                    item.allocated = Int64(mb) * 1_000_000
+                    item.logical = item.allocated
+                    leaves.append(item)
+                }
+            }
             try map.put(&leaves, into: &folder)
-            folder.allocated = data.allocated
-            folder.logical = data.logical
+            folder.allocated = leaves.reduce(0) { $0 + $1.allocated }
+            folder.logical = leaves.reduce(0) { $0 + $1.logical }
             home.allocated += folder.allocated
             home.logical += folder.logical
             children.append(folder)
