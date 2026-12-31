@@ -57,11 +57,12 @@ final class FolderChangesTests: XCTestCase {
         XCTAssertTrue(diff.rows.isEmpty)
     }
 
-    func testHugeFolderShowsLimitInsteadOfMisleadingPartialRanking() throws {
+    func testHugeFolderCountsEveryChangeAndBoundsOnlyDisplayRows() throws {
         let large = try report((0...FolderChanges.limit).map { ("file-\($0)",1,[]) })
         let diff = try XCTUnwrap(FolderChanges.compare(large,report([]),root:root))
-        XCTAssertTrue(diff.tooLarge)
-        XCTAssertTrue(diff.rows.isEmpty)
+        XCTAssertEqual(diff.totalChanges, FolderChanges.limit + 1)
+        XCTAssertEqual(diff.rows.count, FolderChanges.limit)
+        XCTAssertFalse(diff.incomplete)
     }
 
     @MainActor func testClosingMapAndClearingScanDiscardChanges() throws {

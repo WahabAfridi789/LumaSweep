@@ -2,6 +2,16 @@
 
 Each release has a versioned Git tag and a [GitHub release](https://github.com/WahabAfridi789/LumaSweep/releases) with installation notes. GitHub links the changes to their merged pull requests.
 
+## 4.2.0 · 2026-12-31
+
+[DMG installer](https://github.com/WahabAfridi789/LumaSweep/releases/download/v4.2.0/LumaSweep-4.2.0-arm64.dmg) · [ZIP](https://github.com/WahabAfridi789/LumaSweep/releases/download/v4.2.0/LumaSweep-4.2.0-arm64.zip) · [Release notes](https://github.com/WahabAfridi789/LumaSweep/releases/tag/v4.2.0)
+
+- Speed up folder scans with batched metadata for smaller directories, more compact folder records and shorter waits when macOS delays a scan. Animate the Home wiper with Core Animation.
+- Investigate Home and Library storage in Space Detective. Review the largest items, open a location in Space Lens and optionally save standard folder sizes across launches.
+- Compare nested files across two folder maps, with separate growth and reduction totals, path search and filters. The detailed comparison stays in memory.
+- Compact file metadata and reuse identical names in memory. Batch metadata reads for ordinary files and retain individual checks for folders, links and unsupported attributes.
+- See how many entries were examined across both scans. The comparison counts all measured changes and keeps the largest 1,000 nested changes for review.
+
 ## 4.1.0 · 2026-12-30
 
 [DMG installer](https://github.com/WahabAfridi789/LumaSweep/releases/download/v4.1.0/LumaSweep-4.1.0-arm64.dmg) · [ZIP](https://github.com/WahabAfridi789/LumaSweep/releases/download/v4.1.0/LumaSweep-4.1.0-arm64.zip) · [Release notes](https://github.com/WahabAfridi789/LumaSweep/releases/tag/v4.1.0)

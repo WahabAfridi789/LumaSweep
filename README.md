@@ -2,13 +2,25 @@
 
 **Find what filled your Mac, review generated folders across projects and see what changes after cleanup.**
 
-[Download for Apple silicon](https://github.com/WahabAfridi789/LumaSweep/releases/download/v4.1.0/LumaSweep-4.1.0-arm64.dmg) · [ZIP](https://github.com/WahabAfridi789/LumaSweep/releases/download/v4.1.0/LumaSweep-4.1.0-arm64.zip) · [Installation](#install) · [User guide](Docs/Guide.md) · [Release notes](https://github.com/WahabAfridi789/LumaSweep/releases/tag/v4.1.0)
+[Download for Apple silicon](https://github.com/WahabAfridi789/LumaSweep/releases/download/v4.2.0/LumaSweep-4.2.0-arm64.dmg) · [ZIP](https://github.com/WahabAfridi789/LumaSweep/releases/download/v4.2.0/LumaSweep-4.2.0-arm64.zip) · [Installation](#install) · [User guide](Docs/Guide.md) · [Release notes](https://github.com/WahabAfridi789/LumaSweep/releases/tag/v4.2.0)
 
 LumaSweep is a native SwiftUI app for macOS 14 and later. Scans and measurements run on your Mac. No accounts, telemetry, helper service or package installations are required. Storage Timeline and the menu bar monitor are optional. This build is signed locally and has no Apple notarization.
 
-**New in 4.1.0** · Set a space goal, organize Downloads, catch unexpected growth, inspect app files, undo eligible moves to Trash and check for signed updates. [Upgrade guide](Docs/Guide.md#installing-updates)
+**New in 4.2.0** · Use Space Detective to find large folders and compare individual files across two scans. [Upgrade guide](Docs/Guide.md#installing-updates)
 
 ![Smart Care with free space, scan depth and shortcuts to the new tools](Docs/Images/welcome.jpg)
+
+## Space Detective
+
+**Where did my space go?** Open **Smart Care → Space Detective** or press **⇧⌘G**. Scan Home to see the largest locations, including hidden app data. Select a folder for a breakdown and advice. Save a local baseline if you want to compare standard folder sizes after restarting.
+
+| Find the biggest locations | Follow changes down to individual files |
+| --- | --- |
+| ![Space Detective with Downloads selected and a list of the largest items](Docs/Images/tool-detective.jpg) | ![Nested file comparison showing file growth and reductions separately](Docs/Images/nested-changes.jpg) |
+
+A 10 GB export and a 10 GB reduction in the same folder can leave its total unchanged. **Rescan & Compare** shows both changes. File details stay in memory for the current session. [How comparisons work](Docs/Guide.md#space-detective)
+
+The comparison examines both maps, including changes beyond six million entries. If macOS restricts access, a partial map shows what could be measured.
 
 ## Make room for a download
 
@@ -88,7 +100,7 @@ The original **Command-1** through **Command-8** shortcuts still open Smart Care
 
 ### See what grew during a download or build
 
-Scan a folder before you start. Choose **Rescan & Compare** afterward to see which files or subfolders grew or shrank, largest changes first. Search the list and reveal an item in Finder. This read-only comparison stays in memory and uses the two most recent scans of the same folder.
+Scan a folder before you start. Choose **Rescan & Compare** afterward to see which files or subfolders grew or shrank, largest changes first. Switch between **Nested files** and **Top level**. Search the list and reveal an item in Finder. This read-only comparison stays in memory and uses the two most recent scans of the same folder.
 
 ![Space Lens showing changes in the disk space used by three folders](Docs/Images/folder-changes.jpg)
 
@@ -188,12 +200,15 @@ Dependencies are Apple frameworks and system libraries, including SQLite, SwiftU
 
 ~~~sh
 LUMA_BENCH_UI=1 LUMA_BENCH_SCAN=1 xcrun swift test -c release
+LUMA_LARGE_COMPARISON=1 xcrun swift test -c release --filter MapDirectoryReaderTests.testChangeBeyondFormerCombinedMapLimit
 LUMA_BENCH_MEMORY=1 xcrun swift test -c release --filter MemoryChecks.testRepeatedLargeScans
 LUMA_GALLERY_DIR="$PWD/.build/gallery" xcrun swift test -c release --filter GalleryTests
 ~~~
 
 Run the memory check in its own test process. It builds three successive reports with 180,000 paths and 50,000 selectable files each, keeps the previous report available until replacement, and then clears the results. Compare live allocations (`liveHeap`), process memory (`footprint`) and peak resident memory (`peakRSS`) in bytes between builds on the same Mac. Peak memory covers the entire test process and never decreases during a run.
 
-In three isolated runs per version on the same Mac, the median test-process peak was 176.1 MB on 4.0.1 and 175.9 MB with the six new tools. The latter retained about 1.1 MB of live heap after clearing results. These figures describe the synthetic workload. Interactive memory use varies with the open view and files.
+Across three fresh test processes for 4.2.0 on the same Mac, the median peak resident memory was 177.3 MB. The median live heap after clearing results was 1.1 MB. These figures describe the synthetic workload. Interactive memory use varies with the open view and files.
+
+The separate large comparison test builds two maps with 8,208,200 combined entries. It checks for a single changed file in the final folder and verifies the traversal count.
 
 The UI benchmark measures hosted SwiftUI layout and display work. It does not measure GPU frame delivery. When reporting a bug, include your macOS version, architecture and reproduction steps. Redact private paths and screenshots.

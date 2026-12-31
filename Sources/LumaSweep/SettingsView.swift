@@ -308,7 +308,7 @@ struct SettingsView: View {
         }
         SettingsNote("Excluded files stay out of cleanup selections. Scans can still measure them and compare their contents.")
         SettingsGroup("This session") {
-            SettingRow("Clear scan data", "Release Smart Care results, maps, selections and previews. Timeline and archive history are managed separately.") {
+            SettingRow("Clear scan data", "Release Smart Care results, maps, selections and previews. Saved Detective baselines, Timeline and archive history are managed separately.") {
                 Button("Clear scan data…") { store.startOver = true }.disabled(!store.hasScanData)
             }
         }

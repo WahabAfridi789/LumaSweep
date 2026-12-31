@@ -21,6 +21,9 @@ struct Dashboard: View {
                         Label("Partial scan", systemImage: "exclamationmark.triangle.fill")
                     }.foregroundStyle(.yellow)
                 }
+                Button { store.showTool(.detective) } label: {
+                    Image(systemName: MacTool.detective.symbol).font(.title3)
+                }.foregroundStyle(.cyan).help("Space Detective").accessibilityLabel("Space Detective")
                 Button { store.showTool(.assistant) } label: {
                     Label("Make Room", systemImage: "wand.and.stars")
                 }.buttonStyle(.plain).foregroundStyle(.mint).help("Set a goal in Cleanup Assistant")

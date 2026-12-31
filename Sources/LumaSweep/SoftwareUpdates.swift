@@ -204,7 +204,7 @@ enum UpdateTransport {
             if automatic { checkIfDue() }
         }
     }
-    let installed = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "4.1.0"
+    let installed = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "4.2.0"
     var available: Bool { (try? latest?.newer(than: installed)) == true }
 
     init(preferences: UserDefaults?, enabled: Bool) {
@@ -299,7 +299,7 @@ struct SoftwareUpdatesView: View {
                 HStack(spacing: 18) {
                     Image(systemName: "arrow.down.app.fill").font(.system(size: 46)).foregroundStyle(.mint)
                     VStack(alignment: .leading, spacing: 5) {
-                        Text("LumaSweep \(sample ? "4.1.0" : center.installed)").font(.title2.bold())
+                        Text("LumaSweep \(sample ? "4.2.0" : center.installed)").font(.title2.bold())
                         Text(sample ? "You’re up to date." : center.status ?? "Check for stable releases from GitHub.")
                             .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         if !sample, let last = center.lastCheck {
@@ -331,7 +331,7 @@ struct SoftwareUpdatesView: View {
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if sample || center.latest != nil {
                     Text("Release notes from GitHub").font(.title2.bold())
-                    Text(verbatim: sample ? "Set a cleanup goal and review each suggestion.\nOrganize Downloads and revisit recent moves to Trash.\nTrack folder growth and inspect app leftovers." : center.latest?.notes ?? "")
+                    Text(verbatim: sample ? "Find large folders with Space Detective.\nCompare nested files across two scans.\nReview growth and reductions separately." : center.latest?.notes ?? "")
                         .lineSpacing(5).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 }
                 Link("Releases on GitHub", destination: URL(string: AppRelease.repository)!)

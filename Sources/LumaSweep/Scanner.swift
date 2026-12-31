@@ -96,7 +96,7 @@ enum SafeFS {
     }
 }
 
-struct ProgressUpdate {
+struct ProgressUpdate: Equatable {
     let label: String
     let visited: Int
     var location: String = ""

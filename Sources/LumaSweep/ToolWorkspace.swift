@@ -2,6 +2,7 @@ import SwiftUI
 
 enum MacTool: String, CaseIterable, Identifiable {
     case assistant = "Cleanup Assistant"
+    case detective = "Space Detective"
     case downloads = "Downloads Organizer"
     case developer = "Developer Cleanup"
     case timeline = "Storage Timeline"
@@ -16,6 +17,7 @@ enum MacTool: String, CaseIterable, Identifiable {
     var short: String {
         switch self {
         case .assistant: return "Assistant"
+        case .detective: return "Detective"
         case .downloads: return "Downloads"
         case .developer: return "Developer"
         case .timeline: return "Timeline"
@@ -29,6 +31,7 @@ enum MacTool: String, CaseIterable, Identifiable {
     var key: KeyEquivalent {
         switch self {
         case .assistant: return "m"
+        case .detective: return "g"
         case .downloads: return "o"
         case .developer: return "d"
         case .timeline: return "t"
@@ -42,6 +45,7 @@ enum MacTool: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .assistant: return "wand.and.stars"
+        case .detective: return "magnifyingglass.circle"
         case .downloads: return "arrow.down.circle"
         case .developer: return "chevron.left.forwardslash.chevron.right"
         case .timeline: return "chart.xyaxis.line"
@@ -55,6 +59,7 @@ enum MacTool: String, CaseIterable, Identifiable {
     var background: Page {
         switch self {
         case .assistant: return .home
+        case .detective: return .space
         case .downloads: return .files
         case .developer: return .home
         case .timeline: return .space
@@ -86,7 +91,7 @@ struct ToolWorkspace: View {
                                 Text(item.short)
                             }
                                 .font(.system(size: 12, weight: .semibold))
-                                .lineLimit(1).padding(.horizontal, 9).frame(height: 34)
+                                .lineLimit(1).padding(.horizontal, 6).frame(height: 34)
                                 .background(.white.opacity(current ? 0.17 : 0), in: Capsule())
                                 .foregroundStyle(.white.opacity(current ? 1 : 0.78))
                                 .contentShape(Capsule())
@@ -102,6 +107,7 @@ struct ToolWorkspace: View {
             Group {
                 switch tool {
                 case .assistant: CleanupAssistantView()
+                case .detective: SpaceDetectiveView()
                 case .downloads: DownloadsOrganizerView(sample: store.galleryPreview)
                 case .developer: DeveloperCleanupView(sample: store.galleryPreview)
                 case .timeline: StorageTimelineView(timeline: store.timeline, sample: store.galleryPreview)

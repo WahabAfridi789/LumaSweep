@@ -229,17 +229,21 @@ private struct SelectionDot: View {
 
 struct Working: View {
     @EnvironmentObject var store: Store
+    @State private var waitingForAccess = false
     var body: some View {
         VStack(spacing:13) {
             Spacer()
-            Sculpture(page:store.page,running:true)
+            // While macOS is waiting for a choice, avoid rendering idle frames.
+            Sculpture(page:store.page,running:!store.checkingFolder && !store.stopping &&
+                      (!store.scanning || !waitingForAccess))
             if store.checkingFolder {
                 VStack(spacing:10) {
                     Text("Checking folder access…").font(.title2)
                     Text("If macOS asks for folder access, choose Allow or Don’t Allow to continue.").font(.callout)
                 }.frame(height:112)
             } else if store.scanning {
-                ScanReadout(mapOnly:store.mappingFolder,feed:store.feed)
+                ScanReadout(mapOnly:store.mappingFolder || store.activeTool == .detective,
+                            waitingForAccess:$waitingForAccess,feed:store.feed)
             } else {
                 MoveReadout(feed:store.feed,total:store.movingTotal)
             }
@@ -251,7 +255,7 @@ struct Working: View {
 
 private struct ScanReadout: View {
     let mapOnly: Bool
-    @State private var waitingForAccess = false
+    @Binding var waitingForAccess: Bool
     @ObservedObject var feed: ProgressFeed
     var body: some View {
         let progress = feed.update
@@ -260,7 +264,11 @@ private struct ScanReadout: View {
             Text(progress.location.isEmpty ? "Checking local files…" : progress.location)
                 .lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary).frame(maxWidth:590)
             HStack(spacing:9) {
-                ProgressView().controlSize(.small)
+                if waitingForAccess {
+                    Image(systemName:"hourglass").accessibilityHidden(true)
+                } else {
+                    ProgressView().controlSize(.small)
+                }
                 Text("\(progress.visited.formatted()) entries checked  ·  Read-only scan").monospacedDigit()
             }
             Text(mapOnly ? "Folder sizes only  ·  No cleanup" : "Caches & logs found   \(bytes(progress.routineBytes ?? 0))")
@@ -273,9 +281,9 @@ private struct ScanReadout: View {
                     .font(.callout).foregroundStyle(.yellow).offset(y:29)
             }
         }
-        .task(id:progress.visited) {
-            waitingForAccess = false
-            guard mapOnly || progress.label == "Measuring storage" else { return }
+        .task(id:progress) {
+            if waitingForAccess { waitingForAccess = false }
+            guard progress.label == "Measuring storage" || (mapOnly && progress.label == "Preparing") else { return }
             do {
                 try await Task.sleep(for:.seconds(5))
                 try Task.checkCancellation()

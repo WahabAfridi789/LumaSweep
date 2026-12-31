@@ -109,6 +109,14 @@ final class PerformanceChecks: XCTestCase {
         }
     }
 
+    func testMapPacingChargesOnlyUncoveredWorkerTime() {
+        XCTAssertEqual(MapPacing.delayMicros(used:6_400_000, elapsed:8_000_000, oversleep:0), 12_000)
+        XCTAssertEqual(MapPacing.delayMicros(used:6_400_000, elapsed:8_000_000, oversleep:4_000_000), 8_000)
+        XCTAssertEqual(MapPacing.delayMicros(used:6_000_000, elapsed:80_000_000, oversleep:0), 0)
+        XCTAssertEqual(MapPacing.delayMicros(used:30_000_000, elapsed:30_000_000, oversleep:0), 18_000)
+        XCTAssertEqual(MapPacing.delayMicros(used:9_600_000, elapsed:10_000_000, oversleep:.max), 2_000)
+    }
+
     func testProgressGateAndCarryForward() {
         let gate = ProgressGate()
         XCTAssertTrue(gate.ready(now:1))
@@ -116,6 +124,19 @@ final class PerformanceChecks: XCTestCase {
         XCTAssertTrue(gate.ready(now:100_000_001))
         let another = ProgressGate()
         XCTAssertEqual(another.accept(ProgressUpdate(label:"Caches",visited:42,routineBytes:9876))?.routineBytes,9876)
+    }
+
+    func testRapidPhaseChangesAlwaysReachTheScanReadout() {
+        let gate = ProgressGate()
+        let scan = ProgressUpdate(label:"Measuring storage", visited:42)
+        XCTAssertEqual(gate.accept(scan, now:1), scan)
+        XCTAssertNil(gate.accept(scan, now:2))
+        let prepare = ProgressUpdate(label:"Preparing results", visited:42)
+        let compare = ProgressUpdate(label:"Comparing files", visited:42)
+        XCTAssertEqual(gate.accept(prepare, now:3), prepare)
+        XCTAssertEqual(gate.accept(compare, now:4), compare)
+        XCTAssertNil(gate.accept(compare, now:100_000_003))
+        XCTAssertEqual(gate.accept(compare, now:100_000_004), compare)
     }
 }
 

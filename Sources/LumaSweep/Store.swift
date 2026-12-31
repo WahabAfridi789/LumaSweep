@@ -221,10 +221,38 @@ final class Store: ObservableObject {
     @Published private(set) var folderCatalog: Catalog?
     let lensHover = LensHover()
     private(set) var folderChanges: FolderChanges?
+    private(set) var detective: SpaceDetective?
+    private(set) var previousReading: DetectiveReading?
+    @Published private(set) var savedReading: DetectiveReading?
+    var lensDestination: SpaceNode?
+
+    func saveDetectiveReading() {
+        guard let reading = detective?.reading, !reading.sizes.isEmpty,
+              let data = try? JSONEncoder().encode(reading) else { return }
+        preferences?.set(data, forKey: DetectiveReading.key)
+        savedReading = reading
+    }
+
+    func forgetDetectiveReading() {
+        preferences?.removeObject(forKey: DetectiveReading.key)
+        savedReading = nil
+    }
+
+    func inspectInLens(_ node: SpaceNode? = nil, changes: Bool = false) {
+        guard canNavigate, activeTool == .detective, detective != nil else { return }
+        lensDestination = node
+        showingFolderChanges = changes && folderChanges != nil
+        navigate(.space)
+    }
+
     @Published var showingFolderChanges = false
-    func showFolderMap(_ folder: String, catalog: Catalog, changes: FolderChanges? = nil, openChanges: Bool = false) {
+    func showFolderMap(_ folder: String, catalog: Catalog, changes: FolderChanges? = nil,
+                       openChanges: Bool = false, detective: SpaceDetective? = nil) {
+        let previous = self.detective?.reading
         mapRoot = folder
         replaceFolderCatalog(catalog)
+        self.detective = detective
+        previousReading = detective == nil ? nil : previous
         folderChanges = changes
         showingFolderChanges = openChanges && changes != nil
     }
@@ -240,6 +268,9 @@ final class Store: ObservableObject {
     private func replaceFolderCatalog(_ next: Catalog?) {
         showingFolderChanges = false
         folderChanges = nil
+        lensDestination = nil
+        detective = nil
+        previousReading = nil
         let old = folderCatalog
         folderCatalog = next
         old?.retire()
@@ -313,6 +344,7 @@ final class Store: ObservableObject {
         self.preferences = defaults
         self.updates = UpdateCenter(preferences: defaults, enabled: layout == .current)
         self.timeline = StorageTimeline(preferences: defaults)
+        self.savedReading = DetectiveReading.load(defaults)
         self.layout = layout
         self.mover = mover
         self.loginHooks = loginHooks
@@ -462,7 +494,16 @@ final class Store: ObservableObject {
             mapRoot = layout.home
         }
         let scope = page == .space ? mapRoot : nil
-        let previous = scope == nil ? nil : folderCatalog
+        startScan(scope: scope, compareFolder: compareFolder, fromDetective: false)
+    }
+
+    func investigateHome() {
+        guard canNavigate, activeTool == .detective, settingsSection == nil else { return }
+        startScan(scope: layout.home, compareFolder: detective != nil, fromDetective: true)
+    }
+
+    private func startScan(scope: String?, compareFolder: Bool, fromDetective: Bool) {
+        let previous = scope != nil && scope == mapRoot ? folderCatalog : nil
         let policy = Policy(layout: layout, criteria: criteria)
         let id = UUID()
         token = id
@@ -478,6 +519,8 @@ final class Store: ObservableObject {
                 self.feed.update = part
             }
         }
+        // User-requested scans sleep to enforce their CPU budget. Utility QoS
+        // can coalesce those short sleeps into much longer pauses.
         operation = Task.detached(priority: .userInitiated) { [weak self] in
             do {
                 let result: Report
@@ -492,21 +535,31 @@ final class Store: ObservableObject {
                 try Task.checkCancellation()
                 let changes: FolderChanges?
                 if let scope, let previous {
-                    changes = try FolderChanges.compare(previous.report, result, root: scope)
+                    if compareFolder {
+                        callback(ProgressUpdate(label: "Comparing files", visited: result.visited,
+                                                location: "Checking for changes across both maps…"))
+                    }
+                    changes = try FolderChanges.compare(previous.report, result, root: scope, includeDeep: compareFolder)
                 } else { changes = nil }
                 try Task.checkCancellation()
-                await self?.finishScan(id, prepared, policy.criteria, map: scope, changes: changes, openChanges: compareFolder)
+                let detective = scope == policy.layout.home
+                    ? try SpaceDetective.analyze(result, home: policy.layout.home, free: try? Disk.read(home: policy.layout.home).free)
+                    : nil
+                try Task.checkCancellation()
+                await self?.finishScan(id, prepared, policy.criteria, map: scope, changes: changes,
+                                       openChanges: compareFolder && !fromDetective, detective: detective)
             } catch { await self?.failed(id, error) }
         }
     }
-    private func finishScan(_ id: UUID, _ prepared: Catalog, _ settings: Criteria, map: String?, changes: FolderChanges?, openChanges: Bool) {
+    private func finishScan(_ id: UUID, _ prepared: Catalog, _ settings: Criteria, map: String?,
+                            changes: FolderChanges?, openChanges: Bool, detective: SpaceDetective?) {
         guard id == token else { return }
         if stopping { failed(id, CancellationError()); return }
         scanning = false
         operation = nil
         let result = prepared.report
         if let map {
-            showFolderMap(map, catalog: prepared, changes: changes, openChanges: openChanges)
+            showFolderMap(map, catalog: prepared, changes: changes, openChanges: openChanges, detective: detective)
             refresh()
             cue(result.problemCount > 0 || result.omitted > 0 ? .attention : .complete)
             record("Mapped \(result.visited.formatted()) entries read-only. \(result.problemCount) issues.")

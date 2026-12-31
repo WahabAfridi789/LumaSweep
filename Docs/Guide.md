@@ -4,9 +4,9 @@
 
 ## Installing updates
 
-If you use an earlier version, download the [4.1.0 installer](https://github.com/WahabAfridi789/LumaSweep/releases/download/v4.1.0/LumaSweep-4.1.0-arm64.dmg). Quit the old copy first. If it is stuck at launch and no file operation is in progress, press **Option-Command-Escape**, select **LumaSweep** and choose **Force Quit**. Unsaved scan results will be lost.
+If you use an earlier version, download the [4.2.0 installer](https://github.com/WahabAfridi789/LumaSweep/releases/download/v4.2.0/LumaSweep-4.2.0-arm64.dmg). Quit the old copy first. If it is stuck at launch and no file operation is in progress, press **Option-Command-Escape**, select **LumaSweep** and choose **Force Quit**. Unsaved scan results will be lost.
 
-Drag LumaSweep to Applications, choose **Replace**, eject the disk and open the copy in Applications. Check **LumaSweep → About LumaSweep** for version 4.1.0. You can keep your saved settings and exclusions. See [installation help](../README.md#install) for the macOS first-launch prompt.
+Drag LumaSweep to Applications, choose **Replace**, eject the disk and open the copy in Applications. Check **LumaSweep → About LumaSweep** for version 4.2.0. You can keep your saved settings and exclusions. See [installation help](../README.md#install) for the macOS first-launch prompt.
 
 In 4.1.0 and later, open **LumaSweep → Check for Updates…** or **Settings → General → Open Updates**. Daily checks are off by default. When enabled, they check a stable GitHub release on launch or activation at most once a day. You can always check manually. Notes come from GitHub. Only an explicit download fetches a disk image and its signature. A missing or invalid signature blocks in-app installation. The embedded release key authenticates the version, filename, byte count and SHA-256 digest. This is independent of Apple notarization.
 
@@ -119,11 +119,27 @@ LumaSweep never empties Trash. Review its contents yourself before emptying it. 
 9. Quit affected applications and stop builds. Review the selected paths, all views included, and the estimate under **Review Selection**. Click Cancel to revise it. Confirm the additional checkbox for personal files. Only **Move to Trash** starts a move. You may stop between moves. Already completed moves remain in Trash.
 10. Inspect the receipt for failures. Restore via Finder’s Trash → Put Back where available, or drag items back to their recorded locations. Handle conflicting names carefully. Re-scan after restoring. The app never empties Trash and offers no permanent-delete fallback.
 
+## Space Detective
+
+In **Smart Care**, open **Space Detective** or press **Shift-Command-G**. You can also choose **Investigate** on Storage Timeline.
+
+1. Choose **Scan Home Folder**. Space Detective reuses the read-only Space Lens map. The scan measures names and storage metadata in your home, including hidden folders and accessible Library data. If you already mapped another folder, you can cancel before replacing it. A stopped scan keeps the old map.
+2. Select a location for guidance and up to four large items. **Explore in Space Lens** opens the folder in the same map. Use the magnifying glass to reveal an item in Finder. Space Detective never selects or moves files. A large folder may contain valuable data.
+3. Optionally choose **Save Baseline**. LumaSweep keeps one date, a home folder identifier, available disk space and totals for eligible standard folders in your local preferences. **Replace Baseline** updates this reading. **Forget** removes it. Clearing session data leaves this reading in place. No individual filenames, custom folder paths or file contents are saved in the baseline.
+4. After a download, export or build, choose **Rescan & Compare**. **Size** ranks current allocations. **Growth** ranks comparable locations by signed change, with bars showing the magnitude. The comparison uses the saved baseline when compatible, otherwise the previous Home scan. The date above the list identifies the reference. The volume’s free space also reflects other users, snapshots and system activity.
+5. Open **File changes since last scan** for the detailed comparison. This always uses the two latest maps in the current session, even if you saved an older baseline. A new general cleanup scan, closing the map, clearing session data or quitting discards these file details.
+
+The list includes recognized standard folders and up to 20 other large locations across Home and Library. The Library parent is omitted to avoid counting its children twice. A partial map shows a lower bound. Growth requires readings for the same standard location in both scans. Missing or incomplete folders and folders containing hard links are excluded from growth. Totals are measured allocations, and can differ from both macOS storage categories and recoverable space.
+
 ## See which folder grew
 
-Choose **Space Lens** and scan your home or a specific folder before a big download, export or build. When it finishes, choose **Rescan & Compare**. The read-only **What changed?** view compares the direct entries of the mapped root, even if you opened a deeper folder in the map. Search by name or choose **Grew** or **Shrank**. The magnifying glass reveals an existing item in Finder. Choose **Back to Map** to explore it, then **What changed?** to return.
+Choose **Space Lens** and scan your home or a specific folder before a large download, export or build. Choose **Rescan & Compare** afterward. A plain **Rescan** only prepares the top-level comparison.
 
-Each new scan replaces the previous baseline. Comparisons are kept in memory and disappear when you clear the map or quit. A rename can look like a missing path and a new one. Partial scans omit new and missing paths. If there are more than 10,000 direct entries, map a smaller folder. Sizes measure allocated bytes and can differ from the change in free disk space.
+- **Nested files** compares file allocations by path, even if parent folder sizes stayed the same. Search by filename or parent path. Filter for new, larger, smaller or previously seen paths. A rename or move may appear as two changes.
+- **Top level** compares direct entries of the mapped root, even when you opened a subfolder in the map. The overview counts every comparable direct change and keeps the 10,000 largest changes for review.
+- The magnifying glass reveals a present item in Finder. **Back to Map** returns to Space Lens. Choose **What changed?** to revisit the comparison.
+
+File totals cover measured changes before filtering. Only the largest 1,000 changes are retained for search and review. Zero-byte differences, links, special files and cloud placeholders are excluded. Incomplete listings suppress claims about absent paths. Accessible subfolders can still be compared. The comparison walks both maps without an entry-count, depth or path-length cutoff. The count above the results includes entries examined in both maps, including unchanged items. Links, incomplete listings, replaced folders and changes in file type can still leave gaps. A partial comparison reports these limits. Folder maps run on one worker at user-initiated priority. The worker counts its own CPU time and adjusts short pauses for time already spent waiting on macOS. This leaves CPU time for other apps while keeping progress and Stop available.
 
 ## Investigate a slow Mac
 
